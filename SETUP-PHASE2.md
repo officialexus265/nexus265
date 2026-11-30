@@ -37,7 +37,7 @@ npm run dev
 
 Images go to folder `nexus265/` on Cloudinary.
 
-If Cloudinary env vars are missing, uploads automatically fall back to a local data-URL (still works offline).
+Cloudinary credentials are required for uploads. If they are missing, the upload API returns a clear `503` configuration error; it does not store local data-URLs.
 
 ## Vercel
 
