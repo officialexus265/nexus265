@@ -33,15 +33,50 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid email" }, { status: 400 });
     }
 
-    const chat = await prisma.chatSession.create({
-      data: {
-        visitorName: name || "Visitor",
-        visitorEmail: email || null,
-        status: "open",
-        messages: message ? { create: { sender: "visitor", body: message } } : undefined,
-      },
-      include: { messages: true },
-    });
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-100).flatMap((entry: unknown) => {
+          if (!entry || typeof entry !== "object") return [];
+          const item = entry as { sender?: unknown; body?: unknown };
+          const sender = item.sender === "bot" || item.sender === "visitor" ? item.sender : null;
+          const text = typeof item.body === "string" ? item.body.trim().slice(0, 4000) : "";
+          return sender && text ? [{ sender, body: text }] : [];
+        })
+      : [];
+    const existingSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    let chat;
+    if (existingSessionId) {
+      if (req.cookies.get(VISITOR_COOKIE)?.value !== existingSessionId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      chat = await prisma.chatSession.update({
+        where: { id: existingSessionId },
+        data: {
+          visitorName: name || "Visitor",
+          visitorEmail: email || null,
+          status: "open",
+          messages: {
+            create: history.length
+              ? history
+              : message ? [{ sender: "visitor", body: message }] : [],
+          },
+        },
+        include: { messages: { orderBy: { createdAt: "asc" } } },
+      });
+    } else {
+      chat = await prisma.chatSession.create({
+        data: {
+          visitorName: name || "Visitor",
+          visitorEmail: email || null,
+          status: "open",
+          messages: {
+            create: history.length
+              ? history
+              : message ? [{ sender: "visitor", body: message }] : [],
+          },
+        },
+        include: { messages: { orderBy: { createdAt: "asc" } } },
+      });
+    }
 
     const response = NextResponse.json(chat, { status: 201 });
     response.cookies.set(VISITOR_COOKIE, chat.id, {
