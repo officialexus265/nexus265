@@ -37,10 +37,10 @@ function detectImageType(buffer: Buffer): { mime: string; extension: string } | 
 
 export async function POST(req: NextRequest) {
   try {
-    const limited = await rateLimit(req, "upload", 20, 3600000);
-    if (limited) return limited;
     const admin = await getAdminSession();
     if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const limited = await rateLimit(req, "upload", 20, 3600000);
+    if (limited) return limited;
 
     if (!cloudName || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
       return NextResponse.json({
