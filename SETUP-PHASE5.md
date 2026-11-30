@@ -23,7 +23,7 @@ npx prisma db push
 ## Limits (honest)
 - Ringtone works best while the admin page/PWA is open or in background with notification permission
 - Fully killing the browser may stop the loop; notification + vibrate still fire when possible
-- Presence is in-memory (fine on one Vercel region); for multi-instance use Redis later
+- Presence is stored in PostgreSQL, so admin availability is shared across serverless instances. A heartbeat older than 45 seconds is treated as offline.
 
 ## Talk to Developer
 Card buttons open the site chat widget directly.
