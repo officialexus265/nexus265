@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { saveBotTrainingAnswer } from "@/lib/bot-training";
 
 const VISITOR_COOKIE = "nexus_chat_session";
 
@@ -60,6 +61,7 @@ export async function PUT(req: NextRequest) {
           typeof body.answer !== "string" || !body.answer.trim()) {
         return NextResponse.json({ error: "Question and answer are required" }, { status: 400 });
       }
+      await saveBotTrainingAnswer(body.question.trim().slice(0, 500), body.answer.trim().slice(0, 4000));
       await prisma.chatFaq.create({
         data: {
           question: body.question.trim().slice(0, 500),
