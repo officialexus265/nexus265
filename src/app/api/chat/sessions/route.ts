@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { createVisitorSessionToken, readVisitorSessionToken } from "@/lib/chat-session";
 
 const VISITOR_COOKIE = "nexus_chat_session";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
@@ -25,6 +26,7 @@ export async function POST(req: NextRequest) {
   try {
     const limited = await rateLimit(req, "chat-session-create", 10, 600000);
     if (limited) return limited;
+
     const body = await req.json();
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "Visitor";
     const email = typeof body.email === "string" ? body.email.trim().slice(0, 254) : null;
@@ -44,44 +46,44 @@ export async function POST(req: NextRequest) {
             : [];
         })
       : [];
+
     const existingSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
-    let chat;
-    if (existingSessionId) {
-      if (req.cookies.get(VISITOR_COOKIE)?.value !== existingSessionId) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-      chat = await prisma.chatSession.update({
-        where: { id: existingSessionId },
-        data: {
-          visitorName: name || "Visitor",
-          visitorEmail: email || null,
-          status: "open",
-          messages: {
-            create: history.length
-              ? history
-              : message ? [{ sender: "visitor", body: message }] : [],
-          },
-        },
-        include: { messages: { orderBy: { createdAt: "asc" } } },
-      });
-    } else {
-      chat = await prisma.chatSession.create({
-        data: {
-          visitorName: name || "Visitor",
-          visitorEmail: email || null,
-          status: "open",
-          messages: {
-            create: history.length
-              ? history
-              : message ? [{ sender: "visitor", body: message }] : [],
-          },
-        },
-        include: { messages: { orderBy: { createdAt: "asc" } } },
-      });
+    const cookieSessionId = readVisitorSessionToken(req.cookies.get(VISITOR_COOKIE)?.value);
+    if (existingSessionId && cookieSessionId !== existingSessionId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const chat = existingSessionId
+      ? await prisma.chatSession.update({
+          where: { id: existingSessionId },
+          data: {
+            visitorName: name || "Visitor",
+            visitorEmail: email || null,
+            status: "open",
+            messages: {
+              create: history.length
+                ? history
+                : message ? [{ sender: "visitor", body: message }] : [],
+            },
+          },
+          include: { messages: { orderBy: { createdAt: "asc" } } },
+        })
+      : await prisma.chatSession.create({
+          data: {
+            visitorName: name || "Visitor",
+            visitorEmail: email || null,
+            status: "open",
+            messages: {
+              create: history.length
+                ? history
+                : message ? [{ sender: "visitor", body: message }] : [],
+            },
+          },
+          include: { messages: { orderBy: { createdAt: "asc" } } },
+        });
+
     const response = NextResponse.json(chat, { status: 201 });
-    response.cookies.set(VISITOR_COOKIE, chat.id, {
+    response.cookies.set(VISITOR_COOKIE, createVisitorSessionToken(chat.id), {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
