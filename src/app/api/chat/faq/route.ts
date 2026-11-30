@@ -98,22 +98,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const faq = await prisma.$transaction(async (tx) => {
-      const created = await tx.chatFaq.create({
+    const faq = await prisma.chatFaq.create({
         data: {
-          question,
-          answer,
-          options: body.options || [],
-          parentId: body.parentId || null,
-          sortOrder: body.sortOrder ?? 0,
-          isActive: body.isActive !== false,
-        },
-      });
-      if (!body.parentId && body.isActive !== false) {
-        await saveBotTrainingAnswer(question, answer);
-      }
-      return created;
+      question,
+      answer,
+      options: body.options || [],
+      parentId: body.parentId || null,
+      sortOrder: body.sortOrder ?? 0,
+      isActive: body.isActive !== false,
     });
+    if (!body.parentId && body.isActive !== false) {
+      await saveBotTrainingAnswer(question, answer);
+    }
     return NextResponse.json(faq, { status: 201 });
   } catch (e) {
     console.error(e);
