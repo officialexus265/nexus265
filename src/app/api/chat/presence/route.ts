@@ -1,47 +1,65 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
+import { prisma } from "@/lib/prisma";
 
-type Presence = {
-  online: boolean;
-  busy: boolean;
-  activeSessionId: string | null;
-  updatedAt: number;
-};
-
-const g = globalThis as unknown as { __nexusPresence?: Presence };
-if (!g.__nexusPresence) {
-  g.__nexusPresence = { online: false, busy: false, activeSessionId: null, updatedAt: 0 };
-}
+const PRESENCE_ID = "default";
+const PRESENCE_TTL_MS = 45_000;
 
 export async function GET() {
-  const p = g.__nexusPresence!;
-  const stale = Date.now() - p.updatedAt > 45_000;
-  const online = !stale && p.online;
-  const busy = !stale && p.busy;
-  const admin = await getAdminSession();
+  try {
+    const [presence, admin] = await Promise.all([
+      prisma.chatPresence.findUnique({ where: { id: PRESENCE_ID } }),
+      getAdminSession(),
+    ]);
 
-  return NextResponse.json(
-    admin
-      ? { online, busy, activeSessionId: !stale ? p.activeSessionId : null }
-      : { online, busy },
-    { headers: { "Cache-Control": "private, no-store" } }
-  );
+    const isFresh =
+      !!presence && Date.now() - presence.updatedAt.getTime() <= PRESENCE_TTL_MS;
+    const online = isFresh && presence.online;
+    const busy = isFresh && presence.busy;
+
+    return NextResponse.json(
+      admin
+        ? {
+            online,
+            busy,
+            activeSessionId: isFresh ? presence.activeSessionId : null,
+          }
+        : { online, busy },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch (error) {
+    console.error("[chat/presence GET]", error);
+    return NextResponse.json({ error: "Failed to read presence" }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await req.json();
-    g.__nexusPresence = {
-      online: body.online !== false,
-      busy: !!body.busy,
-      activeSessionId: typeof body.activeSessionId === "string" ? body.activeSessionId : null,
-      updatedAt: Date.now(),
-    };
-    return NextResponse.json({ online: g.__nexusPresence.online, busy: g.__nexusPresence.busy });
+    const online = body?.online !== false;
+    const busy = online && !!body?.busy;
+    const activeSessionId =
+      busy && typeof body?.activeSessionId === "string"
+        ? body.activeSessionId
+        : null;
+
+    const presence = await prisma.chatPresence.upsert({
+      where: { id: PRESENCE_ID },
+      update: { online, busy, activeSessionId },
+      create: { id: PRESENCE_ID, online, busy, activeSessionId },
+    });
+
+    return NextResponse.json(
+      { online: presence.online, busy: presence.busy },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
     console.error("[chat/presence POST]", error);
-    return NextResponse.json({ error: "Failed" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update presence" }, { status: 500 });
   }
 }
