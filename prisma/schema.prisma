@@ -147,3 +147,11 @@ model BotTranslation {
 
   @@unique([languageId, targetType, targetId])
 }
+
+model ApiRateLimit {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime
+
+  @@index([windowStart])
+}
