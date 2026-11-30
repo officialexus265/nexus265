@@ -62,19 +62,22 @@ export default function AdminChatPage() {
           const previousMessageId = knownLatestMessageIds.current.get(s.id);
           const isNewSession = !knownSessionIds.current.has(s.id);
 
-          if (
-            !initialLoad.current &&
-            alertsOn &&
-            latest?.sender === "visitor" &&
-            latest.id !== previousMessageId
-          ) {
-            if (isNewSession) {
+          if (!initialLoad.current && alertsOn) {
+            if (isNewSession && s.status === "open") {
+              // Handoff transcripts often end with a bot notice, not a visitor message.
               notifyNewChat(
                 "New live chat",
-                latest.body.slice(0, 80) || `${s.visitorName || "Visitor"} wants to talk`,
+                latest?.sender === "visitor"
+                  ? latest.body.slice(0, 80)
+                  : `${s.visitorName || "Visitor"} wants to talk`,
                 s.id
               );
-            } else if (s.id !== active) {
+            } else if (
+              !isNewSession &&
+              s.id !== active &&
+              latest?.sender === "visitor" &&
+              latest.id !== previousMessageId
+            ) {
               notifyNewChat("New message", latest.body.slice(0, 80), s.id);
             }
           }
