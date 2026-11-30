@@ -86,7 +86,7 @@ export default function AdminChatPage() {
         setSessions(list);
       })
       .catch(() => {});
-  }, [alertsOn]);
+  }, [alertsOn, active]);
 
   const loadPending = () => {
     fetch("/api/chat/pending")
