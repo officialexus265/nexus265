@@ -42,5 +42,16 @@
     "tsx": "^4.19.0",
     "@types/nodemailer": "^6.4.17",
     "@eslint/eslintrc": "^3"
+  },
+  "overrides": {
+    "brace-expansion": "1.1.21",
+    "@typescript-eslint/typescript-estree": {
+      "brace-expansion": "5.1.2"
+    },
+    "deepmerge-ts": "8.0.0",
+    "effect": "3.22.1",
+    "next": {
+      "postcss": "8.5.26"
+    }
   }
 }
