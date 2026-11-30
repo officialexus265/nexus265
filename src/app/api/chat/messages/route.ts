@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { readVisitorSessionToken } from "@/lib/chat-session";
 
 const VISITOR_COOKIE = "nexus_chat_session";
 
-async function visitorOwnsSession(sessionId: string) {
-  const jar = await cookies();
-  return jar.get(VISITOR_COOKIE)?.value === sessionId;
+function visitorOwnsSession(req: NextRequest, sessionId: string) {
+  return readVisitorSessionToken(req.cookies.get(VISITOR_COOKIE)?.value) === sessionId;
 }
 
 export async function GET(req: NextRequest) {
@@ -16,7 +15,7 @@ export async function GET(req: NextRequest) {
     const sessionId = new URL(req.url).searchParams.get("sessionId");
     if (!sessionId) return NextResponse.json({ error: "sessionId required" }, { status: 400 });
     const admin = await getAdminSession();
-    if (!admin && !(await visitorOwnsSession(sessionId))) {
+    if (!admin && !visitorOwnsSession(req, sessionId)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const messages = await prisma.chatMessage.findMany({
@@ -39,7 +38,7 @@ export async function POST(req: NextRequest) {
     if (messageText.length > 4000) return NextResponse.json({ error: "Message is too long" }, { status: 400 });
 
     const admin = await getAdminSession();
-    const visitorOwns = await visitorOwnsSession(sessionId);
+    const visitorOwns = visitorOwnsSession(req, sessionId);
     if (!admin && !visitorOwns) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const limited = await rateLimit(req, "chat-message-create", 30, 60000);
