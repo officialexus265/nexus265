@@ -1,24 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 
-/** Visitor starts a chat, or admin lists sessions */
+const VISITOR_COOKIE = "nexus_chat_session";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const sessions = await prisma.chatSession.findMany({
       orderBy: { updatedAt: "desc" },
-      include: {
-        messages: { orderBy: { createdAt: "desc" }, take: 1 },
-      },
+      include: { messages: { orderBy: { createdAt: "desc" }, take: 1 } },
     });
-    return NextResponse.json(sessions);
-  } catch (e) {
-    console.error(e);
+    return NextResponse.json(sessions, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("[chat/sessions GET]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -26,25 +23,35 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "Visitor";
+    const email = typeof body.email === "string" ? body.email.trim().slice(0, 254) : null;
+    const message = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ error: "Invalid email" }, { status: 400 });
+    }
+
     const chat = await prisma.chatSession.create({
       data: {
-        visitorName: body.name || "Visitor",
-        visitorEmail: body.email || null,
+        visitorName: name || "Visitor",
+        visitorEmail: email || null,
         status: "open",
-        messages: body.message
-          ? {
-              create: {
-                sender: "visitor",
-                body: body.message,
-              },
-            }
-          : undefined,
+        messages: message ? { create: { sender: "visitor", body: message } } : undefined,
       },
       include: { messages: true },
     });
-    return NextResponse.json(chat, { status: 201 });
-  } catch (e) {
-    console.error(e);
+
+    const response = NextResponse.json(chat, { status: 201 });
+    response.cookies.set(VISITOR_COOKIE, chat.id, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: COOKIE_MAX_AGE,
+    });
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  } catch (error) {
+    console.error("[chat/sessions POST]", error);
     return NextResponse.json({ error: "Failed to start chat" }, { status: 500 });
   }
 }
