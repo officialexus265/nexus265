@@ -28,6 +28,15 @@ type BotNode = {
   options?: BotOpt[];
 };
 
+function normalizeBotInput(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFKC")
+    .replace(/[^\\p{L}\\p{N}\\s]/gu, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
+}
+
 export function ChatWidget() {
   const { settings } = useSettings();
   const [visitorGender, setVisitorGender] = useState<"male" | "female" | null>(null);
@@ -280,7 +289,7 @@ export function ChatWidget() {
 
     // Try match option labels
     const match = currentOptions.find(
-      (o) => o.label.toLowerCase() === body.toLowerCase()
+      (o) => normalizeBotInput(o.label) === normalizeBotInput(body)
     );
     if (match) {
       await handleOption(match);
@@ -290,7 +299,7 @@ export function ChatWidget() {
     // Search all nodes' option labels
     for (const n of botNodes) {
       const o = (n.options || []).find(
-        (x) => x.label.toLowerCase() === body.toLowerCase()
+        (x) => normalizeBotInput(x.label) === normalizeBotInput(body)
       );
       if (o) {
         await handleOption(o);
