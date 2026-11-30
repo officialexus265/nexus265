@@ -1,104 +1,76 @@
-# DevHub – Personal Website Directory, Portfolio & Marketplace
+# Nexus265
 
-A modern Next.js application that serves as:
+Nexus265 is a Next.js application for a personal portfolio, website directory and project marketplace, with an administrator dashboard and visitor chat.
 
-- **Public landing page** – showcase of all your websites with thumbnails, descriptions & live links
-- **Selling / Marketplace page** – projects marked for sale with strikethrough pricing + “Talk to Developer”
-- **Contact / Hire Me page** – email, WhatsApp, call buttons + contact form
-- **Protected Admin dashboard** – add / edit / delete websites, upload notes, private blueprints (never store real passwords)
-- Fancy animations, glassmorphism, gradient accents, Framer Motion
+## Tech stack
 
-## Tech Stack
+- Next.js 15 App Router
+- React 18 and TypeScript
+- Prisma ORM and PostgreSQL
+- NextAuth credentials authentication
+- Cloudinary image storage
+- Nodemailer contact notifications
 
-- Next.js 15 (App Router)
-- TypeScript
-- Tailwind CSS v4
-- Framer Motion
-- Lucide React icons
-- LocalStorage for demo data persistence (easy to migrate to database later)
-- Cloudinary-ready for image uploads (paste URLs for now)
-
-## Quick Start
+## Local setup
 
 ```bash
-cd website-hub
 npm install
+cp .env.example .env.local
+```
+
+Set the required environment variables before starting the application:
+
+- `DATABASE_URL`: PostgreSQL connection string
+- `NEXTAUTH_SECRET`: strong random secret (at least 32 characters)
+- `NEXTAUTH_URL`: canonical application URL
+- `ADMIN_EMAIL`: administrator email to create/update through the seed script
+- `ADMIN_PASSWORD`: administrator password (at least 16 characters)
+
+Apply the Prisma schema and seed the administrator:
+
+```bash
+npx prisma db push
+npx prisma generate
+npm run db:seed
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).\n\nAfter pulling schema updates, apply them to the configured PostgreSQL database with `npx prisma db push` (then `npx prisma generate` if needed).
+Never commit `.env`, `.env.local`, production credentials, or downloaded service-account keys.
 
-### Demo Admin Login
+## Optional services
 
-- Email: `admin@devhub.com`
-- Password: `devhub2026`
+Cloudinary uploads require:
 
-(Change these later via environment variables or replace with NextAuth.)
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
 
-## Important Environment Variables (create `.env.local`)
+Contact form email requires:
 
-```env
-# Optional – used by login page for demo
-NEXT_PUBLIC_ADMIN_EMAIL=admin@devhub.com
-NEXT_PUBLIC_ADMIN_PASSWORD=your-strong-password
+- `SMTP_HOST`
+- `SMTP_PORT`
+- `SMTP_USER`
+- `SMTP_PASS`
+- `SMTP_FROM` (optional)
+- `CONTACT_TO_EMAIL` (optional)
 
-# Later for Cloudinary
-NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=...
-CLOUDINARY_API_SECRET=...
+## Security notes
 
-# Later for real email form (Resend, etc.)
-RESEND_API_KEY=...
+- The administrator role is stored in the database and checked server-side for privileged API operations.
+- The administrator seed requires `ADMIN_PASSWORD`; there is no built-in default password.
+- Visitor chat message access is tied to an HttpOnly, SameSite cookie issued when a chat is created.
+- Public clients cannot retrieve the administrator's active visitor session ID.
+- Contact form submissions, chat creation/messages, pending questions and uploads are rate-limited using PostgreSQL.
+- Uploads are restricted to image formats validated by file signatures; SVG and generic binary uploads are rejected.
+- After schema changes, apply the schema to the target database with `npx prisma db push` and regenerate the Prisma client.
+
+## Useful commands
+
+```bash
+npm run dev
+npm run lint
+npx tsc --noEmit
+npm run build
+npm run db:push
+npm run db:seed
 ```
-
-## Pages
-
-| Route       | Description                                      |
-|-------------|--------------------------------------------------|
-| `/`         | Landing + all websites grid + Hire Me CTAs       |
-| `/selling`  | Projects for sale with prices & demo buttons     |
-| `/projects/[id]` | Dedicated public project page with screenshot gallery |
-| `/contact`  | Contact methods + form + Hire Me section         |
-| `/login`    | Fancy owner-only login                           |
-| `/admin`    | Protected dashboard (CRUD + private notes)       |
-
-## Customization Checklist
-
-1. **Replace contact details** in:
-   - `src/components/Footer.tsx`
-   - `src/app/contact/page.tsx`
-2. **Replace logo** – currently a simple “D” letter. Drop your logo into `/public` and update Navbar + Footer.
-3. **Fonts** – currently Geist + Space Grotesk (modern & professional). Easy to swap in `layout.tsx`.
-4. **Admin auth** – currently localStorage + hard-coded credentials for demo. For production:
-   - Add NextAuth with Credentials provider
-   - Or use a simple JWT / cookie approach with hashed password from env
-5. **Data persistence** – currently `localStorage`. For production:
-   - Prisma + Vercel Postgres / Supabase / Neon
-   - Or a simple JSON file + API routes (not ideal for multi-instance)
-6. **Cloudinary uploads** – Admin currently accepts image URLs. Add the Cloudinary Upload Widget or a signed upload API route later.
-7. **Paychangu** – “Talk to Developer” buttons open contact with project pre-filled. When ready, add a payment button that redirects to Paychangu checkout.
-8. **Contact form** – currently simulated. Wire to Resend, Formspree, or an API route that sends email.
-
-## Hire Me Buttons
-
-Present on:
-- Navbar
-- Footer
-- Every website card
-- Landing page hero & bottom CTA band
-- Selling page
-
-They all link to `/contact#hire`.
-
-## Suggested Next Steps After Deploy on Vercel
-
-1. Connect a real database
-2. Implement proper NextAuth
-3. Add Cloudinary signed uploads
-4. Wire contact form to email service
-5. Optional: Paychangu integration for one-click purchases
-6. Add your real logo and replace placeholder images via the Admin panel
-
-## License
-
-Private / personal use. Customize freely.
