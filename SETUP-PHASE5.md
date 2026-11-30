@@ -24,6 +24,7 @@ npx prisma db push
 - Ringtone works best while the admin page/PWA is open or in background with notification permission
 - Fully killing the browser may stop the loop; notification + vibrate still fire when possible
 - Presence is stored in PostgreSQL, so admin availability is shared across serverless instances. A heartbeat older than 45 seconds is treated as offline.
+- The service worker does not precache `/admin/chat`; authenticated inbox pages and private chat content must be fetched from the server.
 
 ## Talk to Developer
 Card buttons open the site chat widget directly.
