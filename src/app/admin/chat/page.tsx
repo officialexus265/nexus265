@@ -16,7 +16,7 @@ type Session = {
   visitorName: string | null;
   status: string;
   updatedAt: string;
-  messages: { body: string; sender: string }[];
+  messages: { id: string; body: string; sender: string }[];
 };
 
 type Msg = { id: string; sender: string; body: string; createdAt: string };
@@ -48,7 +48,7 @@ export default function AdminChatPage() {
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const knownSessionIds = useRef<Set<string>>(new Set());
-  const knownMsgCounts = useRef<Map<string, number>>(new Map());
+  const knownLatestMessageIds = useRef<Map<string, string>>(new Map());
   const initialLoad = useRef(true);
   const deferredPrompt = useRef<{ prompt: () => Promise<void> } | null>(null);
 
@@ -57,22 +57,29 @@ export default function AdminChatPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
         const list: Session[] = Array.isArray(d) ? d : [];
-        if (!initialLoad.current && alertsOn) {
-          for (const s of list) {
-            const isNew = !knownSessionIds.current.has(s.id);
-            const prevCount = knownMsgCounts.current.get(s.id) ?? 0;
-            const msgCount = s.messages?.length ?? 0;
-            // API only returns last message in include take:1 — use updatedAt for visitor activity
-            if (isNew && s.status === "open") {
+        for (const s of list) {
+          const latest = s.messages?.[0];
+          const previousMessageId = knownLatestMessageIds.current.get(s.id);
+          const isNewSession = !knownSessionIds.current.has(s.id);
+
+          if (
+            !initialLoad.current &&
+            alertsOn &&
+            latest?.sender === "visitor" &&
+            latest.id !== previousMessageId
+          ) {
+            if (isNewSession) {
               notifyNewChat(
                 "New live chat",
-                `${s.visitorName || "Visitor"} wants to talk`,
+                latest.body.slice(0, 80) || `${s.visitorName || "Visitor"} wants to talk`,
                 s.id
               );
+            } else if (s.id !== active) {
+              notifyNewChat("New message", latest.body.slice(0, 80), s.id);
             }
           }
-        }
-        for (const s of list) {
+
+          if (latest?.id) knownLatestMessageIds.current.set(s.id, latest.id);
           knownSessionIds.current.add(s.id);
         }
         initialLoad.current = false;
@@ -140,33 +147,25 @@ export default function AdminChatPage() {
         .then((r) => (r.ok ? r.json() : []))
         .then((d) => {
           const list: Msg[] = Array.isArray(d) ? d : [];
-          setMessages((prev) => {
-            if (
-              alertsOn &&
-              prev.length > 0 &&
-              list.length > prev.length &&
-              list[list.length - 1]?.sender === "visitor"
-            ) {
-              notifyNewChat(
-                "New message",
-                list[list.length - 1].body.slice(0, 80),
-                active
-              );
+          const latest = list[list.length - 1];
+          const previousMessageId = knownLatestMessageIds.current.get(active);
+          if (
+            alertsOn &&
+            latest?.sender === "visitor" &&
+            latest.id !== previousMessageId
+          ) {
+            if (previousMessageId) {
+              notifyNewChat("New message", latest.body.slice(0, 80), active);
             }
-            return list;
-          });
+          }
+          if (latest?.id) knownLatestMessageIds.current.set(active, latest.id);
+          setMessages(list);
         });
     };
     load();
     const t = setInterval(load, 2500);
     return () => clearInterval(t);
   }, [active, alertsOn]);
-
-  // Also detect new visitor messages on non-active sessions via sessions poll
-  useEffect(() => {
-    if (!alertsOn) return;
-    // When sessions update, check for open sessions with activity
-  }, [sessions, alertsOn]);
 
   useEffect(() => {
     if (!stickToBottom.current) return;
