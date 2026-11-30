@@ -12,6 +12,7 @@ model User {
   email     String   @unique
   password  String
   name      String?
+  role      String   @default("user")
   createdAt DateTime @default(now())
 }
 
@@ -59,12 +60,11 @@ model SiteSettings {
   updatedAt    DateTime @updatedAt
 }
 
-
 model ChatSession {
   id           String        @id @default(cuid())
   visitorName  String?
   visitorEmail String?
-  status       String        @default("open") // open | active | closed
+  status       String        @default("open")
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   messages     ChatMessage[]
@@ -74,18 +74,17 @@ model ChatMessage {
   id        String      @id @default(cuid())
   sessionId String
   session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  sender    String      // visitor | admin
+  sender    String
   body      String
   createdAt DateTime    @default(now())
 }
-
 
 model ChatFaq {
   id        String   @id @default(cuid())
   question  String
   answer    String
-  options   Json?    // optional quick replies after this answer [{label, nextFaqId?}]
-  parentId  String?  // null = top-level menu option
+  options   Json?
+  parentId  String?
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -93,18 +92,17 @@ model ChatFaq {
 }
 
 model ChatPendingQuestion {
-  id           String   @id @default(cuid())
-  sessionId    String?
-  question     String
-  resolved     Boolean  @default(false)
-  createdAt    DateTime @default(now())
+  id        String   @id @default(cuid())
+  sessionId String?
+  question  String
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
 }
-
 
 model BotNode {
   id          String      @id @default(cuid())
-  kind        String      @default("message") // welcome | message
-  title       String      @default("") // admin label on canvas
+  kind        String      @default("message")
+  title       String      @default("")
   body        String      @default("")
   positionX   Float       @default(0)
   positionY   Float       @default(0)
@@ -121,8 +119,7 @@ model BotOption {
   node       BotNode  @relation("NodeOptions", fields: [nodeId], references: [id], onDelete: Cascade)
   label      String
   sortOrder  Int      @default(0)
-  // next = only next message | url = open page | human = live agent | next_url = message then can also have url on next
-  action     String   @default("next") // next | url | human | next_url
+  action     String   @default("next")
   nextNodeId String?
   nextNode   BotNode? @relation("OptionTarget", fields: [nextNodeId], references: [id], onDelete: SetNull)
   url        String?
@@ -132,8 +129,8 @@ model BotOption {
 
 model BotLanguage {
   id        String   @id @default(cuid())
-  code      String   @unique // e.g. en, ny, fr
-  name      String   // e.g. English, Chichewa
+  code      String   @unique
+  name      String
   isActive  Boolean  @default(false)
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -142,7 +139,6 @@ model BotLanguage {
 model BotTranslation {
   id         String   @id @default(cuid())
   languageId String
-  // targetType: node_body | option_label
   targetType String
   targetId   String
   text       String
