@@ -24,8 +24,6 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const limited = await rateLimit(req, "chat-pending-create", 5, 600000);
-    if (limited) return limited;
     const body = await req.json();
     const question = typeof body.question === "string" ? body.question.trim() : "";
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
@@ -39,6 +37,9 @@ export async function POST(req: NextRequest) {
     if (!admin && jar.get(VISITOR_COOKIE)?.value !== sessionId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const limited = await rateLimit(req, "chat-pending-create", 5, 600000);
+    if (limited) return limited;
+
     const chat = await prisma.chatSession.findUnique({ where: { id: sessionId }, select: { id: true } });
     if (!chat) return NextResponse.json({ error: "Chat not found" }, { status: 404 });
 
