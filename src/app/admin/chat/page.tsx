@@ -41,6 +41,8 @@ export default function AdminChatPage() {
   const [alertsOn, setAlertsOn] = useState(true);
   const [notifyReady, setNotifyReady] = useState(false);
   const [installHint, setInstallHint] = useState(false);
+  const [training, setTraining] = useState(false);
+  const [trainingMessage, setTrainingMessage] = useState("");
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -233,6 +235,40 @@ export default function AdminChatPage() {
     }
   };
 
+  const trainLatestExchange = async () => {
+    if (!active || training) return;
+    const lastVisitorIndex = messages.map((m) => m.sender).lastIndexOf("visitor");
+    if (lastVisitorIndex < 0) {
+      setTrainingMessage("No visitor question found in this conversation.");
+      return;
+    }
+    const visitorMessage = messages[lastVisitorIndex];
+    const reply = messages.slice(lastVisitorIndex + 1).find((m) => m.sender === "admin");
+    if (!reply) {
+      setTrainingMessage("Reply to the visitor first, then save it as a bot answer.");
+      return;
+    }
+
+    setTraining(true);
+    setTrainingMessage("");
+    try {
+      const response = await fetch("/api/bot/learn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: visitorMessage.body, answer: reply.body }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save training answer.");
+      setTrainingMessage(data.updated
+        ? "Existing training answer updated."
+        : "Saved to the bot training tree. Visitors can now receive this answer automatically.");
+    } catch (error) {
+      setTrainingMessage(error instanceof Error ? error.message : "Could not save training answer.");
+    } finally {
+      setTraining(false);
+    }
+  };
+
   const addFaq = async () => {
     if (!faqForm.question || !faqForm.answer) return;
     await fetch("/api/chat/faq", {
@@ -401,17 +437,30 @@ export default function AdminChatPage() {
                     ))}
                     <div ref={bottomRef} />
                   </div>
-                  <div className="p-3 border-t border-border flex gap-2">
-                    <input
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && send()}
-                      className="flex-1 px-3 py-2 rounded-xl bg-background border border-border outline-none focus:border-primary text-sm"
-                      placeholder="Reply..."
-                    />
-                    <button type="button" onClick={send} className="btn-primary p-2.5">
-                      <Send className="w-4 h-4" />
-                    </button>
+                  <div className="p-3 border-t border-border space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && send()}
+                        className="flex-1 px-3 py-2 rounded-xl bg-background border border-border outline-none focus:border-primary text-sm"
+                        placeholder="Reply..."
+                      />
+                      <button type="button" onClick={send} className="btn-primary p-2.5">
+                        <Send className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={trainLatestExchange}
+                        disabled={training || !messages.some((m) => m.sender === "visitor") || !messages.some((m) => m.sender === "admin")}
+                        className="text-xs px-3 py-1.5 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 disabled:opacity-50"
+                      >
+                        {training ? "Saving training answer..." : "Save latest Q&A to bot training"}
+                      </button>
+                      {trainingMessage && <span className="text-xs text-muted" role="status">{trainingMessage}</span>}
+                    </div>
                   </div>
                 </>
               )}
