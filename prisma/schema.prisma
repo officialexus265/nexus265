@@ -148,6 +148,14 @@ model BotTranslation {
   @@unique([languageId, targetType, targetId])
 }
 
+model ChatPresence {
+  id              String   @id @default("default")
+  online          Boolean  @default(false)
+  busy            Boolean  @default(false)
+  activeSessionId String?
+  updatedAt       DateTime @updatedAt
+}
+
 model ApiRateLimit {
   key         String   @id
   count       Int      @default(0)
