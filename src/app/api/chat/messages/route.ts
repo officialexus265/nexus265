@@ -1,21 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+
+const VISITOR_COOKIE = "nexus_chat_session";
+
+async function visitorOwnsSession(sessionId: string) {
+  const jar = await cookies();
+  return jar.get(VISITOR_COOKIE)?.value === sessionId;
+}
 
 export async function GET(req: NextRequest) {
   try {
     const sessionId = new URL(req.url).searchParams.get("sessionId");
-    if (!sessionId) {
-      return NextResponse.json({ error: "sessionId required" }, { status: 400 });
+    if (!sessionId) return NextResponse.json({ error: "sessionId required" }, { status: 400 });
+    const admin = await getAdminSession();
+    if (!admin && !(await visitorOwnsSession(sessionId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const messages = await prisma.chatMessage.findMany({
       where: { sessionId },
       orderBy: { createdAt: "asc" },
     });
-    return NextResponse.json(messages);
-  } catch (e) {
-    console.error(e);
+    return NextResponse.json(messages, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("[chat/messages GET]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -23,38 +32,32 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { sessionId, text, sender } = body;
-    if (!sessionId || !text) {
-      return NextResponse.json({ error: "Missing fields" }, { status: 400 });
-    }
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    const messageText = typeof body.text === "string" ? body.text.trim() : "";
+    if (!sessionId || !messageText) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
+    if (messageText.length > 4000) return NextResponse.json({ error: "Message is too long" }, { status: 400 });
 
-    const isAdmin = sender === "admin";
-    if (isAdmin) {
-      const session = await getServerSession(authOptions);
-      if (!session) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-    }
+    const admin = await getAdminSession();
+    const visitorOwns = await visitorOwnsSession(sessionId);
+    if (!admin && !visitorOwns) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
+    const chat = await prisma.chatSession.findUnique({ where: { id: sessionId }, select: { id: true } });
+    if (!chat) return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+
+    const sender = admin ? "admin" : "visitor";
     const message = await prisma.chatMessage.create({
-      data: {
-        sessionId,
-        sender: isAdmin ? "admin" : "visitor",
-        body: text,
-      },
+      data: { sessionId, sender, body: messageText },
     });
-
     await prisma.chatSession.update({
       where: { id: sessionId },
-      data: {
-        status: isAdmin ? "active" : "open",
-        updatedAt: new Date(),
-      },
+      data: { status: admin ? "active" : "open", updatedAt: new Date() },
     });
-
-    return NextResponse.json(message, { status: 201 });
-  } catch (e) {
-    console.error(e);
+    return NextResponse.json(message, {
+      status: 201,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch (error) {
+    console.error("[chat/messages POST]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
