@@ -79,7 +79,8 @@ export default function AdminChatPage() {
             }
           }
 
-          if (latest?.id) knownLatestMessageIds.current.set(s.id, latest.id);
+          // The active conversation's message poll owns its notification cursor.
+          if (latest?.id && s.id !== active) knownLatestMessageIds.current.set(s.id, latest.id);
           knownSessionIds.current.add(s.id);
         }
         initialLoad.current = false;
