@@ -102,7 +102,7 @@ export function ChatWidget() {
             const bot = prev.filter((m) => m.sender === "bot");
             const live = data.map((m: { id: string; sender: string; body: string }) => ({
               id: m.id,
-              sender: m.sender as "visitor" | "admin",
+              sender: m.sender as "bot" | "visitor" | "admin",
               body: m.body,
             }));
             return [...bot, ...live];
@@ -206,11 +206,19 @@ export function ChatWidget() {
         /* ignore */
       }
 
+      const history = [...messages];
+      if (prefill && !history.some((item, index) =>
+        index === history.length - 1 && item.sender === "visitor" && item.body === prefill
+      )) {
+        history.push({ id: `handoff-${Date.now()}`, sender: "visitor", body: prefill });
+      }
       const res = await fetch("/api/chat/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim() || "Visitor",
+          sessionId: sessionId || undefined,
+          history,
           message: prefill || "I'd like to talk to a human agent.",
         }),
       });
