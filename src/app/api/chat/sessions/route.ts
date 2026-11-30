@@ -34,12 +34,14 @@ export async function POST(req: NextRequest) {
     }
 
     const history = Array.isArray(body.history)
-      ? body.history.slice(-100).flatMap((entry: unknown) => {
+      ? body.history.slice(-100).flatMap((entry: unknown, index: number) => {
           if (!entry || typeof entry !== "object") return [];
           const item = entry as { sender?: unknown; body?: unknown };
           const sender = item.sender === "bot" || item.sender === "visitor" ? item.sender : null;
           const text = typeof item.body === "string" ? item.body.trim().slice(0, 4000) : "";
-          return sender && text ? [{ sender, body: text }] : [];
+          return sender && text
+            ? [{ sender, body: text, createdAt: new Date(Date.now() + index) }]
+            : [];
         })
       : [];
     const existingSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
