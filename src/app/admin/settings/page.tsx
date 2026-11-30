@@ -903,10 +903,10 @@ export default function AdminSettingsPage() {
             Env fallback
           </h2>
           <p className="text-sm text-muted leading-relaxed">
-            Login credentials are set via environment variables
-            <code className="mx-1 text-accent">NEXT_PUBLIC_ADMIN_EMAIL</code> and
-            <code className="mx-1 text-accent">NEXT_PUBLIC_ADMIN_PASSWORD</code>.
-            Change them in Vercel → Project → Settings → Environment Variables.
+            Initial administrator credentials are configured with
+            <code className="mx-1 text-accent">ADMIN_EMAIL</code> and
+            <code className="mx-1 text-accent">ADMIN_PASSWORD</code> when running the database seed.
+            Do not use NEXT_PUBLIC_ prefixes for secrets.
           </p>
         </section>
         </>
