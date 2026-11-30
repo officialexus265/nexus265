@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
@@ -20,7 +19,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Private notes only if authenticated
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       const publicData = websites.map(({ privateNotes, ...rest }) => rest);
       return NextResponse.json(publicData);
