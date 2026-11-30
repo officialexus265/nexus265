@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { v2 as cloudinary } from "cloudinary";
+import { rateLimit } from "@/lib/rate-limit";
 
 const cloudName =
   process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ||
@@ -36,6 +37,8 @@ function detectImageType(buffer: Buffer): { mime: string; extension: string } | 
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await rateLimit(req, "upload", 20, 3600000);
+    if (limited) return limited;
     const admin = await getAdminSession();
     if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
