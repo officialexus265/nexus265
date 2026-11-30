@@ -216,6 +216,10 @@ export function ChatWidget() {
       )) {
         history.push({ id: `handoff-${Date.now()}`, sender: "visitor", body: prefill });
       }
+      const handoffMessage = presenceNote
+        ? presenceNote + " Type your message below."
+        : "You're connected to the developer queue. Type your message — they'll reply as soon as they can.";
+      history.push({ id: `handoff-notice-${Date.now()}`, sender: "bot", body: handoffMessage });
       const res = await fetch("/api/chat/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -231,11 +235,7 @@ export function ChatWidget() {
         setSessionId(data.id);
         setHumanMode(true);
         setCurrentNodeId(null);
-        pushBot(
-          presenceNote
-            ? presenceNote + " Type your message below."
-            : "You're connected to the developer queue. Type your message — they'll reply as soon as they can."
-        );
+        pushBot(handoffMessage);
       } else {
         pushBot(
           "Couldn't reach live chat right now. Please use the Contact page or WhatsApp."
