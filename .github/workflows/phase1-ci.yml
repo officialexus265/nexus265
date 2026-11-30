@@ -40,6 +40,8 @@ jobs:
       - run: npx prisma db push
       - name: Chatbot matching tests
         run: npm run test:bot-matching
+      - name: Visitor session security tests
+        run: npm run test:chat-session
       - name: TypeScript
         run: npx tsc --noEmit
       - name: ESLint
