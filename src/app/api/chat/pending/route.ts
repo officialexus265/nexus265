@@ -1,58 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+
+const VISITOR_COOKIE = "nexus_chat_session";
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const items = await prisma.chatPendingQuestion.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
     });
-    return NextResponse.json(items);
-  } catch (e) {
-    console.error(e);
-    return NextResponse.json([]);
+    return NextResponse.json(items, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("[chat/pending GET]", error);
+    return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    if (!body.question?.trim()) {
-      return NextResponse.json({ error: "question required" }, { status: 400 });
+    const question = typeof body.question === "string" ? body.question.trim() : "";
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    if (!question || question.length > 2000) {
+      return NextResponse.json({ error: "Question must be between 1 and 2000 characters" }, { status: 400 });
     }
-    const item = await prisma.chatPendingQuestion.create({
-      data: {
-        question: body.question.trim(),
-        sessionId: body.sessionId || null,
-      },
-    });
+    if (!sessionId) return NextResponse.json({ error: "sessionId required" }, { status: 400 });
+
+    const admin = await getAdminSession();
+    const jar = await cookies();
+    if (!admin && jar.get(VISITOR_COOKIE)?.value !== sessionId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const chat = await prisma.chatSession.findUnique({ where: { id: sessionId }, select: { id: true } });
+    if (!chat) return NextResponse.json({ error: "Chat not found" }, { status: 404 });
+
+    const item = await prisma.chatPendingQuestion.create({ data: { question, sessionId } });
     return NextResponse.json(item, { status: 201 });
-  } catch (e) {
-    console.error(e);
+  } catch (error) {
+    console.error("[chat/pending POST]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
 
 export async function PUT(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const body = await req.json();
-    // Convert pending question into FAQ answer
+
     if (body.createFaq) {
+      if (typeof body.question !== "string" || !body.question.trim() ||
+          typeof body.answer !== "string" || !body.answer.trim()) {
+        return NextResponse.json({ error: "Question and answer are required" }, { status: 400 });
+      }
       await prisma.chatFaq.create({
         data: {
-          question: body.question,
-          answer: body.answer,
-          options: body.options || [
+          question: body.question.trim().slice(0, 500),
+          answer: body.answer.trim().slice(0, 4000),
+          options: Array.isArray(body.options) ? body.options : [
             { label: "Talk to a human agent", action: "human" },
           ],
           sortOrder: 50,
@@ -61,13 +70,13 @@ export async function PUT(req: NextRequest) {
     }
     if (body.id) {
       await prisma.chatPendingQuestion.update({
-        where: { id: body.id },
+        where: { id: String(body.id) },
         data: { resolved: true },
       });
     }
     return NextResponse.json({ ok: true });
-  } catch (e) {
-    console.error(e);
+  } catch (error) {
+    console.error("[chat/pending PUT]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
