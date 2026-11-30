@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 const VISITOR_COOKIE = "nexus_chat_session";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
@@ -22,6 +23,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const limited = await rateLimit(req, "chat-session-create", 10, 600000);
+    if (limited) return limited;
     const body = await req.json();
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "Visitor";
     const email = typeof body.email === "string" ? body.email.trim().slice(0, 254) : null;
