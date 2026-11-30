@@ -36,6 +36,10 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Dependency security audit
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const a = require("/tmp/npm-audit.json"); console.log("Dependency vulnerability summary:", JSON.stringify(a.metadata?.vulnerabilities)); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({ name, severity: v.severity, direct: v.isDirect, range: v.range, fixAvailable: v.fixAvailable, via: v.via.map((x) => typeof x === "string" ? x : { title: x.title, url: x.url, range: x.range }) }));'
       - run: npx prisma generate
       - run: npx prisma db push
       - name: Chatbot matching tests
