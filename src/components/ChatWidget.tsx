@@ -81,20 +81,22 @@ export function ChatWidget() {
   const currentOptions = currentNode?.options || [];
 
   useEffect(() => {
-    fetch("/api/bot/flow")
-      .then((r) => (r.ok ? r.json() : { nodes: [] }))
-      .then((d) => {
-        const nodes: BotNode[] = d.nodes || [];
-        setBotNodes(nodes);
-        const welcome = nodes.find((n) => n.isWelcome) || nodes[0];
-        if (welcome) setCurrentNodeId(welcome.id);
-      })
-      .catch(() => {});
+    if (open) {
+      fetch("/api/bot/flow")
+        .then((r) => (r.ok ? r.json() : { nodes: [] }))
+        .then((d) => {
+          const nodes: BotNode[] = d.nodes || [];
+          setBotNodes(nodes);
+          const welcome = nodes.find((n) => n.isWelcome) || nodes[0];
+          if (welcome) setCurrentNodeId(welcome.id);
+        })
+        .catch(() => {});
+    }
 
     const openHandler = () => setOpen(true);
     window.addEventListener("nexus265-open-chat", openHandler);
     return () => window.removeEventListener("nexus265-open-chat", openHandler);
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!sessionId || !humanMode || !open) return;
