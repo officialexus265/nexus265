@@ -99,13 +99,17 @@ export function ChatWidget() {
         .then((data) => {
           if (!Array.isArray(data)) return;
           setMessages((prev) => {
-            const bot = prev.filter((m) => m.sender === "bot");
             const live = data.map((m: { id: string; sender: string; body: string }) => ({
               id: m.id,
               sender: m.sender as "bot" | "visitor" | "admin",
               body: m.body,
             }));
-            return [...bot, ...live];
+            // Keep only locally-generated bot notices that have not yet been persisted.
+            const transientBot = prev.filter(
+              (m) => m.sender === "bot" &&
+                !live.some((saved: Msg) => saved.sender === "bot" && saved.body === m.body)
+            );
+            return [...live, ...transientBot];
           });
         })
         .catch(() => {});
