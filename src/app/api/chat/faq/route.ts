@@ -99,13 +99,14 @@ export async function POST(req: NextRequest) {
     }
 
     const faq = await prisma.chatFaq.create({
-        data: {
-      question,
-      answer,
-      options: body.options || [],
-      parentId: body.parentId || null,
-      sortOrder: body.sortOrder ?? 0,
-      isActive: body.isActive !== false,
+      data: {
+        question,
+        answer,
+        options: body.options || [],
+        parentId: body.parentId || null,
+        sortOrder: body.sortOrder ?? 0,
+        isActive: body.isActive !== false,
+      },
     });
     if (!body.parentId && body.isActive !== false) {
       await saveBotTrainingAnswer(question, answer);
