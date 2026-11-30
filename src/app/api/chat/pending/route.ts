@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { saveBotTrainingAnswer } from "@/lib/bot-training";
+import { readVisitorSessionToken } from "@/lib/chat-session";
 
 const VISITOR_COOKIE = "nexus_chat_session";
 
@@ -33,8 +33,7 @@ export async function POST(req: NextRequest) {
     if (!sessionId) return NextResponse.json({ error: "sessionId required" }, { status: 400 });
 
     const admin = await getAdminSession();
-    const jar = await cookies();
-    if (!admin && jar.get(VISITOR_COOKIE)?.value !== sessionId) {
+    if (!admin && readVisitorSessionToken(req.cookies.get(VISITOR_COOKIE)?.value) !== sessionId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const limited = await rateLimit(req, "chat-pending-create", 5, 600000);
@@ -44,7 +43,7 @@ export async function POST(req: NextRequest) {
     if (!chat) return NextResponse.json({ error: "Chat not found" }, { status: 404 });
 
     const item = await prisma.chatPendingQuestion.create({ data: { question, sessionId } });
-    return NextResponse.json(item, { status: 201 });
+    return NextResponse.json(item, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[chat/pending POST]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
@@ -80,7 +79,7 @@ export async function PUT(req: NextRequest) {
         data: { resolved: true },
       });
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[chat/pending PUT]", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
