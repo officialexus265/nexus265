@@ -186,6 +186,11 @@ export default function AdminChatPage() {
 
   // Selecting a chat stops the ringtone
   const selectSession = (id: string) => {
+    // Seed the active poll cursor from the latest inbox preview so selecting an
+    // already-seen conversation does not replay an old visitor-message alert.
+    const selected = sessions.find((session) => session.id === id);
+    const latestMessageId = selected?.messages?.[0]?.id;
+    if (latestMessageId) knownLatestMessageIds.current.set(id, latestMessageId);
     setActive(id);
     stopAlert();
   };
