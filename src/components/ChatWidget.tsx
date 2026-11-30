@@ -160,6 +160,7 @@ export function ChatWidget() {
   const showWelcome = () => {
     const welcome = botNodes.find((n) => n.isWelcome) || botNodes[0];
     setHumanMode(false);
+    setSessionId(null);
     setMessages([]);
     if (welcome) {
       setCurrentNodeId(welcome.id);
@@ -297,11 +298,28 @@ export function ChatWidget() {
       }
     }
 
-    fetch("/api/chat/pending", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: body, sessionId }),
-    }).catch(() => {});
+    try {
+      let pendingSessionId = sessionId;
+      if (!pendingSessionId) {
+        const sessionResponse = await fetch("/api/chat/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim() || "Visitor" }),
+        });
+        if (!sessionResponse.ok) throw new Error("Unable to create chat session");
+        const sessionData = await sessionResponse.json();
+        pendingSessionId = sessionData.id;
+        setSessionId(pendingSessionId);
+      }
+
+      await fetch("/api/chat/pending", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: body, sessionId: pendingSessionId }),
+      });
+    } catch {
+      // The visitor can still continue using the chatbot if question logging fails.
+    }
 
     pushBot(
       "I don't have information on that yet. Would you like to be connected to the developer?"
