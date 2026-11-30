@@ -5,17 +5,21 @@ const prisma = new PrismaClient();
 
 async function main() {
   const email = process.env.ADMIN_EMAIL || "officialnexus265@gmail.com";
-  const password = process.env.ADMIN_PASSWORD || "nexus265admin";
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password || password.length < 16) {
+    throw new Error("ADMIN_PASSWORD must be set and contain at least 16 characters.");
+  }
 
   const hashed = await bcrypt.hash(password, 12);
 
   await prisma.user.upsert({
     where: { email },
-    update: { password: hashed },
+    update: { password: hashed, role: "admin" },
     create: {
       email,
       password: hashed,
       name: "Admin",
+      role: "admin",
     },
   });
 
