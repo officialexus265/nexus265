@@ -6,6 +6,7 @@ import { MessageCircle, X, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/settings";
 import { speakAsAgent, stopAgentVoice } from "@/lib/agent-voice";
+import { findBestBotMatch, normalizeBotText } from "@/lib/bot-matching";
 
 type Msg = {
   id: string;
@@ -23,19 +24,11 @@ type BotOpt = {
 
 type BotNode = {
   id: string;
+  title: string;
   body: string;
   isWelcome?: boolean;
   options?: BotOpt[];
 };
-
-function normalizeBotInput(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[^\\p{L}\\p{N}\\s]/gu, " ")
-    .replace(/\\s+/g, " ")
-    .trim();
-}
 
 export function ChatWidget() {
   const { settings } = useSettings();
@@ -241,8 +234,8 @@ export function ChatWidget() {
     }
   };
 
-  const handleOption = async (opt: BotOpt) => {
-    pushVisitor(opt.label);
+  const handleOption = async (opt: BotOpt, recordVisitor = true) => {
+    if (recordVisitor) pushVisitor(opt.label);
 
     if (opt.action === "human") {
       await connectHuman(opt.label);
@@ -291,20 +284,51 @@ export function ChatWidget() {
 
     // Try match option labels
     const match = currentOptions.find(
-      (o) => normalizeBotInput(o.label) === normalizeBotInput(body)
+      (o) => normalizeBotText(o.label) === normalizeBotText(body)
     );
     if (match) {
-      await handleOption(match);
+      await handleOption(match, false);
       return;
     }
 
     // Search all nodes' option labels
     for (const n of botNodes) {
       const o = (n.options || []).find(
-        (x) => normalizeBotInput(x.label) === normalizeBotInput(body)
+        (x) => normalizeBotText(x.label) === normalizeBotText(body)
       );
       if (o) {
-        await handleOption(o);
+        await handleOption(o, false);
+        return;
+      }
+    }
+
+    // Fuzzy-match trained option labels across the whole tree.
+    const allOptions = botNodes.flatMap((node) => node.options || []);
+    const optionMatch = findBestBotMatch(
+      body,
+      allOptions.map((option) => ({ id: option.id, text: option.label }))
+    );
+    if (optionMatch) {
+      const option = allOptions.find((item) => item.id === optionMatch.id);
+      if (option) {
+        await handleOption(option, false);
+        return;
+      }
+    }
+
+    // Match the visitor's free-text question against every trained response title.
+    // Ambiguous or low-confidence matches deliberately fall through to human support.
+    const answerMatch = findBestBotMatch(
+      body,
+      botNodes
+        .filter((node) => !node.isWelcome && node.title?.trim() && node.body?.trim())
+        .map((node) => ({ id: node.id, text: node.title }))
+    );
+    if (answerMatch) {
+      const answerNode = botNodes.find((node) => node.id === answerMatch.id);
+      if (answerNode) {
+        setCurrentNodeId(answerNode.id);
+        pushBot(answerNode.body, answerNode.id);
         return;
       }
     }
