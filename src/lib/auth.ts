@@ -68,7 +68,7 @@ export const authOptions: NextAuthOptions = {
         const email = credentials.email.trim().toLowerCase();
 
         try {
-          if (await loginRateLimited(req.headers, email)) return null;
+          if (await loginRateLimited(req.headers || {}, email)) return null;
         } catch (error) {
           // Fail closed if the database-backed login limiter is unavailable.
           console.error("[auth] Login rate limiter unavailable", error);
