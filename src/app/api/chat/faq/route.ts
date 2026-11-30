@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { saveBotTrainingAnswer } from "@/lib/bot-training";
 
 const DEFAULT_MENU = [
   {
@@ -88,15 +89,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const body = await req.json();
-    const faq = await prisma.chatFaq.create({
-      data: {
-        question: body.question,
-        answer: body.answer,
-        options: body.options || [],
-        parentId: body.parentId || null,
-        sortOrder: body.sortOrder ?? 0,
-        isActive: body.isActive !== false,
-      },
+    const question = typeof body.question === "string" ? body.question.trim() : "";
+    const answer = typeof body.answer === "string" ? body.answer.trim() : "";
+    if (!question || !answer || question.length > 500 || answer.length > 4000) {
+      return NextResponse.json(
+        { error: "A question (max 500 characters) and answer (max 4000 characters) are required" },
+        { status: 400 }
+      );
+    }
+
+    const faq = await prisma.$transaction(async (tx) => {
+      const created = await tx.chatFaq.create({
+        data: {
+          question,
+          answer,
+          options: body.options || [],
+          parentId: body.parentId || null,
+          sortOrder: body.sortOrder ?? 0,
+          isActive: body.isActive !== false,
+        },
+      });
+      if (!body.parentId && body.isActive !== false) {
+        await saveBotTrainingAnswer(question, answer);
+      }
+      return created;
     });
     return NextResponse.json(faq, { status: 201 });
   } catch (e) {
