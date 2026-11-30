@@ -25,7 +25,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json(publicData);
     }
 
-    return NextResponse.json(websites);
+    return NextResponse.json(websites, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Failed to fetch" }, { status: 500 });
