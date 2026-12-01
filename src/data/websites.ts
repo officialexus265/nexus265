@@ -111,7 +111,11 @@ export const mockWebsites: Website[] = [
 
 // Helper to get only public fields (strip privateNotes)
 export function getPublicWebsites(websites: Website[] = mockWebsites) {
-  return websites.map(({ privateNotes, ...rest }) => rest);
+  return websites.map((website) => {
+    const publicWebsite = { ...website };
+    delete publicWebsite.privateNotes;
+    return publicWebsite;
+  });
 }
 
 export function getForSaleWebsites(websites: Website[] = mockWebsites) {

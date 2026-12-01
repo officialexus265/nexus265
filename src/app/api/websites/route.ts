@@ -14,14 +14,22 @@ export async function GET(req: NextRequest) {
     });
 
     if (publicOnly) {
-      const publicData = websites.map(({ privateNotes, ...rest }) => rest);
+      const publicData = websites.map((website) => {
+        const publicWebsite = { ...website };
+        delete publicWebsite.privateNotes;
+        return publicWebsite;
+      });
       return NextResponse.json(publicData);
     }
 
     // Private notes only if authenticated
     const session = await getAdminSession();
     if (!session) {
-      const publicData = websites.map(({ privateNotes, ...rest }) => rest);
+      const publicData = websites.map((website) => {
+        const publicWebsite = { ...website };
+        delete publicWebsite.privateNotes;
+        return publicWebsite;
+      });
       return NextResponse.json(publicData);
     }
 
