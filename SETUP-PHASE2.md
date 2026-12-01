@@ -35,9 +35,9 @@ npm run dev
 - **Settings** → Upload logo / hero image
 - **Admin → Add/Edit website** → Upload thumbnail button
 
-Images go to folder `nexus265/` on Cloudinary.
+Images go to folder `nexus265/` on Cloudinary. The current server-mediated upload limit is **4 MB per image** to stay below Vercel Hobby's 4.5 MB function request-body cap, including multipart overhead. Larger uploads should use a signed browser-to-Cloudinary upload flow rather than passing the file through a Vercel Function.
 
-If Cloudinary env vars are missing, uploads automatically fall back to a local data-URL (still works offline).
+Cloudinary credentials are required for uploads. If they are missing, the upload API returns a clear `503` configuration error; it does not store local data-URLs.
 
 ## Vercel
 

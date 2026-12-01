@@ -16,7 +16,7 @@ type Session = {
   visitorName: string | null;
   status: string;
   updatedAt: string;
-  messages: { body: string; sender: string }[];
+  messages: { id: string; body: string; sender: string }[];
 };
 
 type Msg = { id: string; sender: string; body: string; createdAt: string };
@@ -41,12 +41,14 @@ export default function AdminChatPage() {
   const [alertsOn, setAlertsOn] = useState(true);
   const [notifyReady, setNotifyReady] = useState(false);
   const [installHint, setInstallHint] = useState(false);
+  const [training, setTraining] = useState(false);
+  const [trainingMessage, setTrainingMessage] = useState("");
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const knownSessionIds = useRef<Set<string>>(new Set());
-  const knownMsgCounts = useRef<Map<string, number>>(new Map());
+  const knownLatestMessageIds = useRef<Map<string, string>>(new Map());
   const initialLoad = useRef(true);
   const deferredPrompt = useRef<{ prompt: () => Promise<void> } | null>(null);
 
@@ -55,29 +57,40 @@ export default function AdminChatPage() {
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
         const list: Session[] = Array.isArray(d) ? d : [];
-        if (!initialLoad.current && alertsOn) {
-          for (const s of list) {
-            const isNew = !knownSessionIds.current.has(s.id);
-            const prevCount = knownMsgCounts.current.get(s.id) ?? 0;
-            const msgCount = s.messages?.length ?? 0;
-            // API only returns last message in include take:1 — use updatedAt for visitor activity
-            if (isNew && s.status === "open") {
+        for (const s of list) {
+          const latest = s.messages?.[0];
+          const previousMessageId = knownLatestMessageIds.current.get(s.id);
+          const isNewSession = !knownSessionIds.current.has(s.id);
+
+          if (!initialLoad.current && alertsOn) {
+            if (isNewSession && s.status === "open") {
+              // Handoff transcripts often end with a bot notice, not a visitor message.
               notifyNewChat(
                 "New live chat",
-                `${s.visitorName || "Visitor"} wants to talk`,
+                latest?.sender === "visitor"
+                  ? latest.body.slice(0, 80)
+                  : `${s.visitorName || "Visitor"} wants to talk`,
                 s.id
               );
+            } else if (
+              !isNewSession &&
+              s.id !== active &&
+              latest?.sender === "visitor" &&
+              latest.id !== previousMessageId
+            ) {
+              notifyNewChat("New message", latest.body.slice(0, 80), s.id);
             }
           }
-        }
-        for (const s of list) {
+
+          // The active conversation's message poll owns its notification cursor.
+          if (latest?.id && s.id !== active) knownLatestMessageIds.current.set(s.id, latest.id);
           knownSessionIds.current.add(s.id);
         }
         initialLoad.current = false;
         setSessions(list);
       })
       .catch(() => {});
-  }, [alertsOn]);
+  }, [alertsOn, active]);
 
   const loadPending = () => {
     fetch("/api/chat/pending")
@@ -138,33 +151,25 @@ export default function AdminChatPage() {
         .then((r) => (r.ok ? r.json() : []))
         .then((d) => {
           const list: Msg[] = Array.isArray(d) ? d : [];
-          setMessages((prev) => {
-            if (
-              alertsOn &&
-              prev.length > 0 &&
-              list.length > prev.length &&
-              list[list.length - 1]?.sender === "visitor"
-            ) {
-              notifyNewChat(
-                "New message",
-                list[list.length - 1].body.slice(0, 80),
-                active
-              );
+          const latest = list[list.length - 1];
+          const previousMessageId = knownLatestMessageIds.current.get(active);
+          if (
+            alertsOn &&
+            latest?.sender === "visitor" &&
+            latest.id !== previousMessageId
+          ) {
+            if (previousMessageId) {
+              notifyNewChat("New message", latest.body.slice(0, 80), active);
             }
-            return list;
-          });
+          }
+          if (latest?.id) knownLatestMessageIds.current.set(active, latest.id);
+          setMessages(list);
         });
     };
     load();
     const t = setInterval(load, 2500);
     return () => clearInterval(t);
   }, [active, alertsOn]);
-
-  // Also detect new visitor messages on non-active sessions via sessions poll
-  useEffect(() => {
-    if (!alertsOn) return;
-    // When sessions update, check for open sessions with activity
-  }, [sessions, alertsOn]);
 
   useEffect(() => {
     if (!stickToBottom.current) return;
@@ -181,6 +186,11 @@ export default function AdminChatPage() {
 
   // Selecting a chat stops the ringtone
   const selectSession = (id: string) => {
+    // Seed the active poll cursor from the latest inbox preview so selecting an
+    // already-seen conversation does not replay an old visitor-message alert.
+    const selected = sessions.find((session) => session.id === id);
+    const latestMessageId = selected?.messages?.[0]?.id;
+    if (latestMessageId) knownLatestMessageIds.current.set(id, latestMessageId);
     setActive(id);
     stopAlert();
   };
@@ -230,6 +240,40 @@ export default function AdminChatPage() {
       const msg = await res.json();
       setMessages((m) => [...m, msg]);
       loadSessions();
+    }
+  };
+
+  const trainLatestExchange = async () => {
+    if (!active || training) return;
+    const lastVisitorIndex = messages.map((m) => m.sender).lastIndexOf("visitor");
+    if (lastVisitorIndex < 0) {
+      setTrainingMessage("No visitor question found in this conversation.");
+      return;
+    }
+    const visitorMessage = messages[lastVisitorIndex];
+    const reply = messages.slice(lastVisitorIndex + 1).find((m) => m.sender === "admin");
+    if (!reply) {
+      setTrainingMessage("Reply to the visitor first, then save it as a bot answer.");
+      return;
+    }
+
+    setTraining(true);
+    setTrainingMessage("");
+    try {
+      const response = await fetch("/api/bot/learn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: visitorMessage.body, answer: reply.body }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save training answer.");
+      setTrainingMessage(data.updated
+        ? "Existing training answer updated."
+        : "Saved to the bot training tree. Visitors can now receive this answer automatically.");
+    } catch (error) {
+      setTrainingMessage(error instanceof Error ? error.message : "Could not save training answer.");
+    } finally {
+      setTraining(false);
     }
   };
 
@@ -401,17 +445,30 @@ export default function AdminChatPage() {
                     ))}
                     <div ref={bottomRef} />
                   </div>
-                  <div className="p-3 border-t border-border flex gap-2">
-                    <input
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && send()}
-                      className="flex-1 px-3 py-2 rounded-xl bg-background border border-border outline-none focus:border-primary text-sm"
-                      placeholder="Reply..."
-                    />
-                    <button type="button" onClick={send} className="btn-primary p-2.5">
-                      <Send className="w-4 h-4" />
-                    </button>
+                  <div className="p-3 border-t border-border space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && send()}
+                        className="flex-1 px-3 py-2 rounded-xl bg-background border border-border outline-none focus:border-primary text-sm"
+                        placeholder="Reply..."
+                      />
+                      <button type="button" onClick={send} className="btn-primary p-2.5">
+                        <Send className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={trainLatestExchange}
+                        disabled={training || !messages.some((m) => m.sender === "visitor") || !messages.some((m) => m.sender === "admin")}
+                        className="text-xs px-3 py-1.5 rounded-lg border border-primary/40 text-primary hover:bg-primary/10 disabled:opacity-50"
+                      >
+                        {training ? "Saving training answer..." : "Save latest Q&A to bot training"}
+                      </button>
+                      {trainingMessage && <span className="text-xs text-muted" role="status">{trainingMessage}</span>}
+                    </div>
                   </div>
                 </>
               )}

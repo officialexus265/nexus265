@@ -3,6 +3,10 @@ export async function uploadImage(
   file: File,
   folder = "nexus265"
 ): Promise<{ url: string; via: "cloudinary" }> {
+  if (file.size === 0 || file.size > 4 * 1024 * 1024) {
+    throw new Error("Choose an image no larger than 4 MB.");
+  }
+
   const form = new FormData();
   form.append("file", file);
   form.append("folder", folder);

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { saveBotTrainingAnswer } from "@/lib/bot-training";
+import { rateLimit } from "@/lib/rate-limit";
 
 const DEFAULT_MENU = [
   {
@@ -84,21 +85,37 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await rateLimit(req, "chat-faq-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 64 * 1024) return NextResponse.json({ error: "FAQ request is too large" }, { status: 413 });
     const body = await req.json();
+    const question = typeof body.question === "string" ? body.question.trim() : "";
+    const answer = typeof body.answer === "string" ? body.answer.trim() : "";
+    if (!question || !answer || question.length > 500 || answer.length > 4000) {
+      return NextResponse.json(
+        { error: "A question (max 500 characters) and answer (max 4000 characters) are required" },
+        { status: 400 }
+      );
+    }
+
     const faq = await prisma.chatFaq.create({
       data: {
-        question: body.question,
-        answer: body.answer,
+        question,
+        answer,
         options: body.options || [],
         parentId: body.parentId || null,
         sortOrder: body.sortOrder ?? 0,
         isActive: body.isActive !== false,
       },
     });
+    if (!body.parentId && body.isActive !== false) {
+      await saveBotTrainingAnswer(question, answer);
+    }
     return NextResponse.json(faq, { status: 201 });
   } catch (e) {
     console.error(e);
@@ -108,11 +125,26 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await rateLimit(req, "chat-faq-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 64 * 1024) return NextResponse.json({ error: "FAQ request is too large" }, { status: 413 });
     const body = await req.json();
+    if (typeof body?.id !== "string" || !body.id ||
+        typeof body.question !== "string" || !body.question.trim() || body.question.length > 500 ||
+        typeof body.answer !== "string" || !body.answer.trim() || body.answer.length > 4000 ||
+        (body.options !== undefined && !Array.isArray(body.options)) ||
+        (Array.isArray(body.options) && body.options.length > 50)) {
+      return NextResponse.json({ error: "Invalid FAQ data" }, { status: 400 });
+    }
+    const existingFaq = await prisma.chatFaq.findUnique({
+      where: { id: body.id },
+      select: { parentId: true },
+    });
     const faq = await prisma.chatFaq.update({
       where: { id: body.id },
       data: {
@@ -123,6 +155,9 @@ export async function PUT(req: NextRequest) {
         isActive: body.isActive !== false,
       },
     });
+    if (existingFaq?.parentId === null && faq.isActive) {
+      await saveBotTrainingAnswer(faq.question, faq.answer);
+    }
     return NextResponse.json(faq);
   } catch (e) {
     console.error(e);
@@ -132,10 +167,12 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await rateLimit(req, "chat-faq-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
     const id = new URL(req.url).searchParams.get("id");
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
     await prisma.chatFaq.delete({ where: { id } });

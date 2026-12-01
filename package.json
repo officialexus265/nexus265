@@ -9,10 +9,13 @@
     "lint": "eslint",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:bot-matching": "tsx --test src/lib/bot-matching.test.ts",
+    "test:chat-session": "tsx --test src/lib/chat-session.test.ts",
+    "test:safe-url": "tsx --test src/lib/safe-url.test.ts"
   },
   "dependencies": {
-    "next": "^15.3.0",
+    "next": "^15.5.29",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "framer-motion": "^11.15.0",
@@ -23,8 +26,7 @@
     "tailwind-merge": "^2.6.0",
     "@prisma/client": "^6.5.0",
     "bcryptjs": "^2.4.3",
-    "next-cloudinary": "^6.16.0",
-    "nodemailer": "^7.0.7",
+    "nodemailer": "^10.6.2",
     "@xyflow/react": "^12.4.4"
   },
   "devDependencies": {
@@ -34,12 +36,24 @@
     "@types/react-dom": "^18",
     "@types/bcryptjs": "^2.4.6",
     "eslint": "^9",
-    "eslint-config-next": "^15.3.0",
+    "eslint-config-next": "^15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5",
     "prisma": "^6.5.0",
     "tsx": "^4.19.0",
     "@types/nodemailer": "^6.4.17",
     "@eslint/eslintrc": "^3"
+  },
+  "overrides": {
+    "brace-expansion": "1.1.21",
+    "@typescript-eslint/typescript-estree": {
+      "brace-expansion": "5.1.2"
+    },
+    "deepmerge-ts": "8.0.0",
+    "effect": "3.22.1",
+    "next": {
+      "postcss": "8.5.26"
+    },
+    "cross-spawn": "7.1.0"
   }
 }

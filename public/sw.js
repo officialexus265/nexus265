@@ -1,5 +1,6 @@
 const CACHE = "nexus265-v1";
-const PRECACHE = ["/", "/admin/chat", "/manifest.webmanifest"];
+// Never precache authenticated admin pages or private inbox content.
+const PRECACHE = ["/", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

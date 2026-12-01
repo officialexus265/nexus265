@@ -1,11 +1,12 @@
 "use client";
+import { isSafeNavigationUrl } from "@/lib/safe-url";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/settings";
 import { speakAsAgent, stopAgentVoice } from "@/lib/agent-voice";
+import { findBestBotMatch, normalizeBotText } from "@/lib/bot-matching";
 
 type Msg = {
   id: string;
@@ -23,6 +24,7 @@ type BotOpt = {
 
 type BotNode = {
   id: string;
+  title: string;
   body: string;
   isWelcome?: boolean;
   options?: BotOpt[];
@@ -69,23 +71,25 @@ export function ChatWidget() {
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentNode = botNodes.find((n) => n.id === currentNodeId) || null;
-  const currentOptions = currentNode?.options || [];
+  const currentOptions = useMemo(() => currentNode?.options ?? [], [currentNode?.options]);
 
   useEffect(() => {
-    fetch("/api/bot/flow")
-      .then((r) => (r.ok ? r.json() : { nodes: [] }))
-      .then((d) => {
-        const nodes: BotNode[] = d.nodes || [];
-        setBotNodes(nodes);
-        const welcome = nodes.find((n) => n.isWelcome) || nodes[0];
-        if (welcome) setCurrentNodeId(welcome.id);
-      })
-      .catch(() => {});
+    if (open) {
+      fetch("/api/bot/flow")
+        .then((r) => (r.ok ? r.json() : { nodes: [] }))
+        .then((d) => {
+          const nodes: BotNode[] = d.nodes || [];
+          setBotNodes(nodes);
+          const welcome = nodes.find((n) => n.isWelcome) || nodes[0];
+          if (welcome) setCurrentNodeId(welcome.id);
+        })
+        .catch(() => {});
+    }
 
     const openHandler = () => setOpen(true);
     window.addEventListener("nexus265-open-chat", openHandler);
     return () => window.removeEventListener("nexus265-open-chat", openHandler);
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!sessionId || !humanMode || !open) return;
@@ -95,13 +99,17 @@ export function ChatWidget() {
         .then((data) => {
           if (!Array.isArray(data)) return;
           setMessages((prev) => {
-            const bot = prev.filter((m) => m.sender === "bot");
             const live = data.map((m: { id: string; sender: string; body: string }) => ({
               id: m.id,
-              sender: m.sender as "visitor" | "admin",
+              sender: m.sender as "bot" | "visitor" | "admin",
               body: m.body,
             }));
-            return [...bot, ...live];
+            // Keep only locally-generated bot notices that have not yet been persisted.
+            const transientBot = prev.filter(
+              (m) => m.sender === "bot" &&
+                !live.some((saved: Msg) => saved.sender === "bot" && saved.body === m.body)
+            );
+            return [...live, ...transientBot];
           });
         })
         .catch(() => {});
@@ -160,6 +168,7 @@ export function ChatWidget() {
   const showWelcome = () => {
     const welcome = botNodes.find((n) => n.isWelcome) || botNodes[0];
     setHumanMode(false);
+    setSessionId(null);
     setMessages([]);
     if (welcome) {
       setCurrentNodeId(welcome.id);
@@ -201,11 +210,23 @@ export function ChatWidget() {
         /* ignore */
       }
 
+      const history = [...messages];
+      if (prefill && !history.some((item, index) =>
+        index === history.length - 1 && item.sender === "visitor" && item.body === prefill
+      )) {
+        history.push({ id: `handoff-${Date.now()}`, sender: "visitor", body: prefill });
+      }
+      const handoffMessage = presenceNote
+        ? presenceNote + " Type your message below."
+        : "You're connected to the developer queue. Type your message — they'll reply as soon as they can.";
+      history.push({ id: `handoff-notice-${Date.now()}`, sender: "bot", body: handoffMessage });
       const res = await fetch("/api/chat/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim() || "Visitor",
+          sessionId: sessionId || undefined,
+          history,
           message: prefill || "I'd like to talk to a human agent.",
         }),
       });
@@ -214,11 +235,7 @@ export function ChatWidget() {
         setSessionId(data.id);
         setHumanMode(true);
         setCurrentNodeId(null);
-        pushBot(
-          presenceNote
-            ? presenceNote + " Type your message below."
-            : "You're connected to the developer queue. Type your message — they'll reply as soon as they can."
-        );
+        pushBot(handoffMessage);
       } else {
         pushBot(
           "Couldn't reach live chat right now. Please use the Contact page or WhatsApp."
@@ -229,8 +246,8 @@ export function ChatWidget() {
     }
   };
 
-  const handleOption = async (opt: BotOpt) => {
-    pushVisitor(opt.label);
+  const handleOption = async (opt: BotOpt, recordVisitor = true) => {
+    if (recordVisitor) pushVisitor(opt.label);
 
     if (opt.action === "human") {
       await connectHuman(opt.label);
@@ -238,6 +255,10 @@ export function ChatWidget() {
     }
 
     if (opt.action === "url" && opt.url) {
+      if (!isSafeNavigationUrl(opt.url)) {
+        pushBot("That link is invalid. Please choose another option.");
+        return;
+      }
       pushBot(`Opening ${opt.label}…`);
       window.location.href = opt.url;
       return;
@@ -256,8 +277,12 @@ export function ChatWidget() {
         pushBot("That path isn't connected yet. Connect it in Train bot, or talk to a human.");
       }
       if (opt.action === "next_url" && opt.url) {
-        // optional: open in new tab so chat remains
-        window.open(opt.url, "_blank", "noopener,noreferrer");
+        if (isSafeNavigationUrl(opt.url)) {
+          // Open in a new tab so chat remains.
+          window.open(opt.url, "_blank", "noopener,noreferrer");
+        } else {
+          pushBot("That link is invalid. Please choose another option.");
+        }
       }
     }
   };
@@ -279,29 +304,77 @@ export function ChatWidget() {
 
     // Try match option labels
     const match = currentOptions.find(
-      (o) => o.label.toLowerCase() === body.toLowerCase()
+      (o) => normalizeBotText(o.label) === normalizeBotText(body)
     );
     if (match) {
-      await handleOption(match);
+      await handleOption(match, false);
       return;
     }
 
     // Search all nodes' option labels
     for (const n of botNodes) {
       const o = (n.options || []).find(
-        (x) => x.label.toLowerCase() === body.toLowerCase()
+        (x) => normalizeBotText(x.label) === normalizeBotText(body)
       );
       if (o) {
-        await handleOption(o);
+        await handleOption(o, false);
         return;
       }
     }
 
-    fetch("/api/chat/pending", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: body, sessionId }),
-    }).catch(() => {});
+    // Fuzzy-match trained option labels across the whole tree.
+    const allOptions = botNodes.flatMap((node) => node.options || []);
+    const optionMatch = findBestBotMatch(
+      body,
+      allOptions.map((option) => ({ id: option.id, text: option.label }))
+    );
+    if (optionMatch) {
+      const option = allOptions.find((item) => item.id === optionMatch.id);
+      if (option) {
+        await handleOption(option, false);
+        return;
+      }
+    }
+
+    // Match the visitor's free-text question against every trained response title.
+    // Ambiguous or low-confidence matches deliberately fall through to human support.
+    const answerMatch = findBestBotMatch(
+      body,
+      botNodes
+        .filter((node) => !node.isWelcome && node.title?.trim() && node.body?.trim())
+        .map((node) => ({ id: node.id, text: node.title }))
+    );
+    if (answerMatch) {
+      const answerNode = botNodes.find((node) => node.id === answerMatch.id);
+      if (answerNode) {
+        setCurrentNodeId(answerNode.id);
+        pushBot(answerNode.body, answerNode.id);
+        return;
+      }
+    }
+
+    try {
+      let pendingSessionId = sessionId;
+      if (!pendingSessionId) {
+        const sessionResponse = await fetch("/api/chat/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: name.trim() || "Visitor" }),
+        });
+        if (!sessionResponse.ok) throw new Error("Unable to create chat session");
+        const sessionData = await sessionResponse.json();
+        pendingSessionId = sessionData.id;
+        setSessionId(pendingSessionId);
+      }
+
+      await fetch("/api/chat/pending", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: body, sessionId: pendingSessionId }),
+      });
+    } catch {
+      // The visitor can still continue using the chatbot if question logging fails.
+    }
 
     pushBot(
       "I don't have information on that yet. Would you like to be connected to the developer?"

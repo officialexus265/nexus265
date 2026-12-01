@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET(
   _req: NextRequest,
@@ -43,12 +43,16 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const limited = await rateLimit(req, "website-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
     const { id } = await params;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 128 * 1024) return NextResponse.json({ error: "Project request is too large" }, { status: 413 });
     const body = await req.json();
 
     const website = await prisma.website.update({
@@ -78,15 +82,17 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const limited = await rateLimit(req, "website-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
     const { id } = await params;
     await prisma.website.delete({ where: { id } });
     return NextResponse.json({ ok: true });

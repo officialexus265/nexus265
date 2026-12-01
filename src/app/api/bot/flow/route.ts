@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
+
+import { isSafeNavigationUrl } from "@/lib/safe-url";
 
 const DEFAULT_WELCOME =
   "Hi! Welcome to nexus265. How can I help you today? Pick an option below, or type your question.";
@@ -29,7 +31,9 @@ export async function GET() {
       include: { options: { orderBy: { sortOrder: "asc" } } },
       orderBy: { createdAt: "asc" },
     });
-    return NextResponse.json({ nodes });
+    return NextResponse.json({ nodes }, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (e) {
     console.error("[bot/flow GET]", e);
     return NextResponse.json({
@@ -59,40 +63,59 @@ export async function GET() {
 }
 
 /** Save full graph (admin) */
-export async function PUT(req: Request) {
+export async function PUT(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const nodes: Array<{
-      id: string;
-      title: string;
-      body: string;
-      kind?: string;
-      isWelcome?: boolean;
-      positionX: number;
-      positionY: number;
-      options: Array<{
-        id?: string;
-        label: string;
-        action: string;
-        nextNodeId?: string | null;
-        url?: string | null;
-        sortOrder?: number;
-      }>;
-    }> = body.nodes || [];
+    const limited = await rateLimit(req, "bot-flow-save", 20, 10 * 60 * 1000);
+    if (limited) return limited;
 
-    if (!Array.isArray(nodes) || nodes.length === 0) {
-      return NextResponse.json({ error: "No nodes provided" }, { status: 400 });
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 512 * 1024) {
+      return NextResponse.json({ error: "Flow payload is too large" }, { status: 413 });
     }
 
-    // Ensure at least one welcome node exists in the payload
-    const hasWelcome = nodes.some((n) => n.isWelcome);
+    const body = await req.json();
+    const nodes = body?.nodes;
+    if (!Array.isArray(nodes) || nodes.length === 0 || nodes.length > 200) {
+      return NextResponse.json({ error: "Flow must contain between 1 and 200 nodes" }, { status: 400 });
+    }
+
+    const seenNodeIds = new Set<string>();
+    for (const node of nodes) {
+      if (!node || typeof node !== "object" ||
+          typeof node.id !== "string" || !node.id.trim() || node.id.length > 128 ||
+          typeof node.title !== "string" || node.title.length > 200 ||
+          typeof node.body !== "string" || node.body.length > 4000 ||
+          !Number.isFinite(node.positionX) || !Number.isFinite(node.positionY) ||
+          !Array.isArray(node.options) || node.options.length > 50) {
+        return NextResponse.json({ error: "Invalid flow node" }, { status: 400 });
+      }
+      if (seenNodeIds.has(node.id)) {
+        return NextResponse.json({ error: "Duplicate flow node ID" }, { status: 400 });
+      }
+      seenNodeIds.add(node.id);
+
+      for (const option of node.options) {
+        if (!option || typeof option !== "object" ||
+            typeof option.label !== "string" || !option.label.trim() || option.label.length > 200 ||
+            (option.id !== undefined && (typeof option.id !== "string" || option.id.length > 128)) ||
+            (option.url !== undefined && option.url !== null &&
+              (typeof option.url !== "string" || !isSafeNavigationUrl(option.url))) ||
+            (option.nextNodeId !== undefined && option.nextNodeId !== null &&
+              (typeof option.nextNodeId !== "string" || option.nextNodeId.length > 128)) ||
+            (option.sortOrder !== undefined && !Number.isFinite(option.sortOrder))) {
+          return NextResponse.json({ error: "Invalid flow option" }, { status: 400 });
+        }
+      }
+    }
+
+    // Ensure at least one welcome node exists in the payload.
+    const hasWelcome = nodes.some((n) => n.isWelcome === true);
     if (!hasWelcome) {
-      // Find existing welcome or create a placeholder so we never lose the entry point
       const existingWelcome = await prisma.botNode.findFirst({
         where: { isWelcome: true },
       });
@@ -109,10 +132,8 @@ export async function PUT(req: Request) {
       }
     }
 
-    // 1. Upsert all nodes first so foreign keys can resolve
     const keepIds: string[] = [];
     for (const n of nodes) {
-      if (!n.id) continue;
       keepIds.push(n.id);
       await prisma.botNode.upsert({
         where: { id: n.id },
@@ -130,19 +151,15 @@ export async function PUT(req: Request) {
           body: n.body || "",
           positionX: n.positionX ?? 0,
           positionY: n.positionY ?? 0,
-          // keep isWelcome stable once set
           isWelcome: n.isWelcome ? true : undefined,
         },
       });
     }
 
     const validNodeIds = new Set(keepIds);
-
-    // 2. Delete nodes that were removed from the editor (never delete the welcome node)
     const all = await prisma.botNode.findMany();
     for (const existing of all) {
       if (!keepIds.includes(existing.id) && !existing.isWelcome) {
-        // Clear any options that pointed at this node first (FK safety)
         await prisma.botOption.updateMany({
           where: { nextNodeId: existing.id },
           data: { nextNodeId: null },
@@ -152,34 +169,19 @@ export async function PUT(req: Request) {
       }
     }
 
-    // 3. Replace options for every node that remains
     for (const n of nodes) {
-      if (!n.id) continue;
       await prisma.botOption.deleteMany({ where: { nodeId: n.id } });
-
       let order = 0;
-      for (const o of n.options || []) {
-        if (!o.label?.trim()) continue;
-
-        // Only allow nextNodeId that actually exists in this save payload
+      for (const o of n.options) {
         const safeNext =
           o.nextNodeId && validNodeIds.has(o.nextNodeId) ? o.nextNodeId : null;
-
-        // Normalize action
         let action = (o.action || "next").toLowerCase();
-        if (action === "url") action = "url";
-        else if (action === "human") action = "human";
-        else if (action === "next_url") action = "next_url";
-        else action = "next";
+        if (action !== "url" && action !== "human" && action !== "next_url") action = "next";
 
         await prisma.botOption.create({
           data: {
-            // Re-use client id when it looks stable; otherwise let Prisma generate one
             id:
-              o.id &&
-              typeof o.id === "string" &&
-              !o.id.startsWith("tmp-") &&
-              !o.id.startsWith("local-")
+              o.id && !o.id.startsWith("tmp-") && !o.id.startsWith("local-")
                 ? o.id
                 : undefined,
             nodeId: n.id,
@@ -198,17 +200,14 @@ export async function PUT(req: Request) {
       orderBy: { createdAt: "asc" },
     });
 
-    return NextResponse.json({ nodes: result });
+    return NextResponse.json({ nodes: result }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (e) {
     console.error("[bot/flow PUT] Failed to save flow:", e);
-    const message =
-      e instanceof Error ? e.message : "Unknown database error";
     return NextResponse.json(
-      {
-        error: "Failed to save flow",
-        detail: message,
-      },
-      { status: 500 }
+      { error: "Failed to save flow" },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 }

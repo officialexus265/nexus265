@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,18 +15,26 @@ export async function GET(req: NextRequest) {
     });
 
     if (publicOnly) {
-      const publicData = websites.map(({ privateNotes, ...rest }) => rest);
+      const publicData = websites.map(({ privateNotes, ...publicFields }) => {
+        void privateNotes;
+        return publicFields;
+      });
       return NextResponse.json(publicData);
     }
 
     // Private notes only if authenticated
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
-      const publicData = websites.map(({ privateNotes, ...rest }) => rest);
+      const publicData = websites.map(({ privateNotes, ...publicFields }) => {
+        void privateNotes;
+        return publicFields;
+      });
       return NextResponse.json(publicData);
     }
 
-    return NextResponse.json(websites);
+    return NextResponse.json(websites, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Failed to fetch" }, { status: 500 });
@@ -35,10 +43,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getAdminSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await rateLimit(req, "website-write", 30, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 128 * 1024) return NextResponse.json({ error: "Project request is too large" }, { status: 413 });
 
     const body = await req.json();
     const website = await prisma.website.create({
