@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -77,6 +78,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="h-full antialiased">
+      <head>
+        {/* Local-only diagnostics are opt-in and run before the app hydrates. */}
+        <Script src="/diagnostics.js" strategy="beforeInteractive" />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <Providers>
           <PwaRegister />
