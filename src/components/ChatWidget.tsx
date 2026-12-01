@@ -297,11 +297,11 @@ export function ChatWidget() {
     }
     if (projects.length === 0) {
       setProjectOptions([]);
-      pushBot("I don't have any projects listed for sale at the moment. If you're looking for a custom website or app, I can connect you with the developer.");
+      pushBot("I couldn't find any projects in the public catalogue right now. If you're looking for a website or app, I can connect you with the developer.");
       return;
     }
     setProjectOptions(projects);
-    pushBot(`Here are the ${projects.length} project${projects.length === 1 ? "" : "s"} currently available for purchase. Select one to see its details.`);
+    pushBot(`Here are the ${projects.length} project${projects.length === 1 ? "" : "s"} currently listed on Nexus265. Items marked Available for purchase can be purchased; other items are portfolio showcases. Select one to see its details.`);
   };
 
   const chooseProject = (project: AvailableProject, recordVisitor = true) => {
@@ -311,7 +311,10 @@ export function ChatWidget() {
       ? ` Listed price: ${project.newPrice}.`
       : "";
     if (recordVisitor) pushVisitor(project.title);
-    pushBot(`${project.title}: ${project.description}${price} Would you like to discuss purchasing this project or request more information?`);
+    const nextStep = project.isForSale
+      ? "Would you like to discuss purchasing this project or request more information?"
+      : "Would you like more information about this project or a similar custom build?";
+    pushBot(`${project.title}: ${project.description}${price} ${nextStep}`);
   };
 
   const handleOption = async (opt: BotOpt, recordVisitor = true) => {
