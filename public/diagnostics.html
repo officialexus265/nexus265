@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Nexus265 — Mobile Diagnostics</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#090b14;color:#f3f4f6}
+*{box-sizing:border-box}body{margin:0;padding:20px;max-width:760px;margin-inline:auto}
+h1{font-size:1.45rem;margin:8px 0}p{color:#aab2c5;line-height:1.55}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+button,a.button{border:0;border-radius:10px;padding:12px 15px;font-weight:650;background:#6366f1;color:white;text-decoration:none;font-size:14px}
+button.secondary,a.secondary{background:#252a3b;color:#e5e7eb}
+.status{padding:12px;border:1px solid #30384d;border-radius:12px;margin:14px 0;color:#cbd5e1}
+.entry{border:1px solid #3a4052;border-radius:12px;padding:13px;margin:12px 0;background:#111522;overflow-wrap:anywhere}
+.entry h2{font-size:14px;margin:0 0 8px;color:#fca5a5}
+small{color:#9ca3af}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:#d1d5db;margin:8px 0 0}
+#logs:empty:after{content:"No errors have been captured on this device yet.";display:block;color:#9ca3af;padding:18px 0}
+</style>
+</head>
+<body>
+<h1>Nexus265 mobile diagnostics</h1>
+<p>This tool records browser JavaScript errors on this device only. It does not send logs to a server. Enable capture, open the homepage, reproduce the crash, then return here to copy the report.</p>
+<div id="status" class="status">Checking diagnostic setting…</div>
+<div class="actions">
+<button id="enable">Enable error capture</button>
+<a class="button secondary" href="/">Open Nexus265 homepage</a>
+<button class="secondary" id="copy">Copy error report</button>
+<button class="secondary" id="clear">Clear report</button>
+</div>
+<div id="logs"></div>
+<script>
+(function(){
+  var enabledKey="nexus265:diagnostics-enabled", storageKey="nexus265:diagnostics";
+  var status=document.getElementById("status"), logs=document.getElementById("logs");
+  function read(){try{var v=JSON.parse(localStorage.getItem(storageKey)||"[]");return Array.isArray(v)?v:[]}catch(_){return[]}}
+  function render(){
+    var on=localStorage.getItem(enabledKey)==="1";
+    status.textContent=on?"Capture is ENABLED. Open the homepage, reproduce the crash, then return to this page.":"Capture is OFF. Tap Enable error capture first.";
+    var entries=read(); logs.innerHTML="";
+    entries.slice().reverse().forEach(function(e){
+      var card=document.createElement("section");card.className="entry";
+      var heading=document.createElement("h2");heading.textContent=e.name+" — "+e.type;
+      var meta=document.createElement("small");meta.textContent=(e.time||"")+(e.path?" · "+e.path:"");
+      var message=document.createElement("pre");message.textContent=e.message||"";
+      card.appendChild(heading);card.appendChild(meta);card.appendChild(message);
+      if(e.stack){var stack=document.createElement("pre");stack.textContent=e.stack;card.appendChild(stack)}
+      logs.appendChild(card);
+    });
+  }
+  document.getElementById("enable").addEventListener("click",function(){
+    localStorage.setItem(enabledKey,"1");render();
+  });
+  document.getElementById("clear").addEventListener("click",function(){
+    localStorage.removeItem(storageKey);render();
+  });
+  document.getElementById("copy").addEventListener("click",async function(){
+    var report=JSON.stringify(read(),null,2);
+    try{await navigator.clipboard.writeText(report);status.textContent="Report copied. Paste it into your ChatGPT conversation."}
+    catch(_){var box=document.createElement("textarea");box.value=report;document.body.appendChild(box);box.select();document.execCommand("copy");box.remove();status.textContent="Report copied. Paste it into your ChatGPT conversation."}
+  });
+  render();
+})();
+</script>
+</body>
+</html>
