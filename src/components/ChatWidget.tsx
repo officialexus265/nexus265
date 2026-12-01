@@ -374,8 +374,8 @@ export function ChatWidget() {
 
     // Route buying/browsing intent to the live catalogue instead of asking visitors to type a project name.
     const wantsProjects =
-      /\\b(website|websites|web site|app|apps|application|applications|project|projects|template|starter)\\b/i.test(body) &&
-      /\\b(buy|purchase|for sale|available|looking for|want|need|show|list|browse|choose|select)\\b/i.test(body);
+      /\b(website|websites|web site|app|apps|application|applications|project|projects|template|starter)\b/i.test(body) &&
+      /\b(buy|purchase|for sale|available|looking for|want|need|show|list|browse|choose|select)\b/i.test(body);
     if (wantsProjects) {
       await showAvailableProjects();
       return;
@@ -667,7 +667,7 @@ export function ChatWidget() {
                   <Link href="/contact" className="text-accent underline">Contact form</Link>
                   {settings.whatsapp && (
                     <a
-                      href={`https://wa.me/${settings.whatsapp.replace(/\\D/g, "")}`}
+                      href={`https://wa.me/${settings.whatsapp.replace(/\D/g, "")}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-accent underline"
