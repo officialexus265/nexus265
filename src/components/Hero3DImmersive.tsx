@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useMemo, useState, Suspense } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useRef, useState, Suspense } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
 import {
   Text,
-  Float,
   RoundedBox,
   Image as DreiImage,
   Environment,
@@ -18,8 +17,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Briefcase } from "lucide-react";
 import { Website } from "@/types";
-import { getPublicWebsites } from "@/data/websites";
-import { useSettings } from "@/lib/settings";
+import { usePublicWebsites } from "@/hooks/usePublicWebsites";
 
 // ----------------------------------------------------------------------
 // Single project card on the curved wall
@@ -120,7 +118,7 @@ function CurvedWall({
         const angle = startAngle + t * (endAngle - startAngle);
         const x = Math.sin(angle) * radius;
         const z = Math.cos(angle) * radius - radius;
-        const y = (i % 3) * 0.15 - 0.15; // slight vertical stagger
+        const y = (i % 3) * 0.15 - 0.15;
 
         return (
           <WallCard
@@ -138,70 +136,88 @@ function CurvedWall({
 }
 
 // ----------------------------------------------------------------------
-// Simple stylized figure (placeholder for future avatar)
+// Stylized figure standing on the rock
 // ----------------------------------------------------------------------
 function StylizedFigure() {
   const group = useRef<THREE.Group>(null);
 
   useFrame((state) => {
     if (!group.current) return;
-    group.current.position.y = Math.sin(state.clock.elapsedTime * 1.1) * 0.04;
+    group.current.position.y = Math.sin(state.clock.elapsedTime * 1.1) * 0.035 - 0.85;
   });
 
   return (
-    <group ref={group} position={[0, -0.9, 1.8]}>
-      {/* Body */}
-      <mesh position={[0, 0.7, 0]}>
-        <capsuleGeometry args={[0.28, 0.7, 8, 16]} />
-        <meshStandardMaterial color="#e2e8f0" metalness={0.1} roughness={0.6} />
+    <group ref={group} position={[0, 0, 1.9]}>
+      {/* Legs */}
+      <mesh position={[-0.14, 0.25, 0]}>
+        <capsuleGeometry args={[0.09, 0.35, 6, 12]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.7} />
       </mesh>
+      <mesh position={[0.14, 0.25, 0]}>
+        <capsuleGeometry args={[0.09, 0.35, 6, 12]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.7} />
+      </mesh>
+
+      {/* Torso */}
+      <mesh position={[0, 0.85, 0]}>
+        <capsuleGeometry args={[0.26, 0.55, 8, 16]} />
+        <meshStandardMaterial color="#f1f5f9" metalness={0.05} roughness={0.55} />
+      </mesh>
+
       {/* Head */}
-      <mesh position={[0, 1.45, 0]}>
-        <sphereGeometry args={[0.26, 32, 32]} />
-        <meshStandardMaterial color="#f1f5f9" metalness={0.05} roughness={0.5} />
+      <mesh position={[0, 1.48, 0]}>
+        <sphereGeometry args={[0.24, 32, 32]} />
+        <meshStandardMaterial color="#f8fafc" metalness={0.05} roughness={0.45} />
       </mesh>
-      {/* Simple glow under feet */}
-      <mesh position={[0, -0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.6, 32]} />
-        <meshBasicMaterial color="#6366f1" transparent opacity={0.25} />
+
+      {/* Soft under-glow */}
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.55, 32]} />
+        <meshBasicMaterial color="#6366f1" transparent opacity={0.22} />
       </mesh>
     </group>
   );
 }
 
 // ----------------------------------------------------------------------
-// Ground / rock base
+// Ground + rock platform
 // ----------------------------------------------------------------------
 function Ground() {
   return (
     <group>
       {/* Reflective floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.2, 0]}>
-        <planeGeometry args={[30, 30]} />
+        <planeGeometry args={[32, 32]} />
         <MeshReflectorMaterial
           blur={[300, 100]}
           resolution={1024}
           mixBlur={1}
-          mixStrength={0.6}
+          mixStrength={0.55}
           roughness={0.9}
           depthScale={1.2}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#0a0a12"
-          metalness={0.3}
+          color="#08080f"
+          metalness={0.25}
         />
       </mesh>
 
-      {/* Central platform / rock-ish */}
-      <mesh position={[0, -1.05, 1.6]}>
-        <cylinderGeometry args={[1.4, 1.7, 0.35, 32]} />
+      {/* Central rock / platform */}
+      <mesh position={[0, -1.0, 1.7]}>
+        <cylinderGeometry args={[1.55, 1.85, 0.42, 32]} />
         <meshStandardMaterial
           color="#1e1b4b"
-          metalness={0.4}
-          roughness={0.7}
+          metalness={0.35}
+          roughness={0.75}
           emissive="#312e81"
-          emissiveIntensity={0.15}
+          emissiveIntensity={0.12}
         />
+      </mesh>
+
+      {/* Secondary rock layer for depth */}
+      <mesh position={[0, -1.15, 1.7]}>
+        <cylinderGeometry args={[1.9, 2.15, 0.18, 32]} />
+        <meshStandardMaterial color="#0f0f1a" roughness={0.9} />
       </mesh>
     </group>
   );
@@ -220,19 +236,18 @@ function ImmersiveScene({
   return (
     <>
       <color attach="background" args={["#05050a"]} />
-      <fog attach="fog" args={["#05050a", 8, 22]} />
+      <fog attach="fog" args={["#05050a", 9, 24]} />
 
-      <ambientLight intensity={0.25} />
-      <directionalLight position={[5, 10, 5]} intensity={1.1} color="#c7d2fe" />
-      <pointLight position={[-6, 4, 2]} intensity={0.8} color="#818cf8" />
-      <pointLight position={[4, 2, 6]} intensity={0.5} color="#22d3ee" />
+      <ambientLight intensity={0.22} />
+      <directionalLight position={[5, 10, 5]} intensity={1.05} color="#c7d2fe" />
+      <pointLight position={[-6, 4, 2]} intensity={0.75} color="#818cf8" />
+      <pointLight position={[4, 2, 6]} intensity={0.45} color="#22d3ee" />
       <spotLight
-        position={[0, 8, 0]}
-        angle={0.4}
-        penumbra={0.6}
-        intensity={1.2}
+        position={[0, 9, 1]}
+        angle={0.35}
+        penumbra={0.55}
+        intensity={1.3}
         color="#a5b4fc"
-        castShadow
       />
 
       <Ground />
@@ -240,20 +255,20 @@ function ImmersiveScene({
       <CurvedWall websites={websites} onSelect={onSelect} />
 
       <Sparkles
-        count={40}
-        scale={12}
-        size={2}
-        speed={0.3}
-        opacity={0.4}
+        count={45}
+        scale={14}
+        size={2.2}
+        speed={0.28}
+        opacity={0.35}
         color="#a5b4fc"
       />
 
       <ContactShadows
         position={[0, -1.18, 0]}
         opacity={0.55}
-        scale={20}
-        blur={2.5}
-        far={6}
+        scale={22}
+        blur={2.6}
+        far={7}
       />
 
       <Environment preset="night" />
@@ -261,12 +276,12 @@ function ImmersiveScene({
       <OrbitControls
         enableZoom={false}
         enablePan={false}
-        minPolarAngle={Math.PI / 2.8}
-        maxPolarAngle={Math.PI / 1.9}
-        minAzimuthAngle={-Math.PI / 3}
-        maxAzimuthAngle={Math.PI / 3}
-        target={[0, 0.6, 0]}
-        rotateSpeed={0.4}
+        minPolarAngle={Math.PI / 2.7}
+        maxPolarAngle={Math.PI / 1.85}
+        minAzimuthAngle={-Math.PI / 3.2}
+        maxAzimuthAngle={Math.PI / 3.2}
+        target={[0, 0.7, 0]}
+        rotateSpeed={0.38}
       />
     </>
   );
@@ -275,27 +290,20 @@ function ImmersiveScene({
 // ----------------------------------------------------------------------
 // Exported Immersive Hero
 // ----------------------------------------------------------------------
-export function Hero3DImmersive({
-  onBack,
-}: {
-  onBack?: () => void;
-}) {
-  const { settings } = useSettings();
-  const websites = useMemo(() => getPublicWebsites(), []);
+export function Hero3DImmersive({ onBack }: { onBack?: () => void }) {
+  const { websites } = usePublicWebsites(12);
   const [selected, setSelected] = useState<Website | null>(null);
 
   return (
     <section className="relative w-full h-[90vh] min-h-[680px] overflow-hidden bg-[#05050a]">
-      {/* Background glow */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[400px] rounded-full bg-indigo-600/15 blur-[140px]" />
         <div className="absolute bottom-0 right-0 w-[400px] h-[400px] rounded-full bg-violet-600/10 blur-[120px]" />
       </div>
 
-      {/* Canvas */}
       <div className="absolute inset-0 z-10">
         <Canvas
-          camera={{ position: [0, 1.8, 9.5], fov: 38 }}
+          camera={{ position: [0, 1.9, 9.8], fov: 37 }}
           dpr={[1, 1.5]}
           gl={{
             antialias: true,
@@ -309,7 +317,6 @@ export function Hero3DImmersive({
         </Canvas>
       </div>
 
-      {/* Overlay UI */}
       <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between">
         <div className="pt-6 px-4 flex items-center justify-between">
           {onBack && (
@@ -350,7 +357,6 @@ export function Hero3DImmersive({
         </div>
       </div>
 
-      {/* Selected panel */}
       <AnimatePresence>
         {selected && (
           <motion.div
