@@ -215,6 +215,7 @@ function Ground({ isMobile }: { isMobile: boolean }) {
             maxDepthThreshold={1.4}
             color="#08080f"
             metalness={0.25}
+            mirror={0.5}
           />
         )}
       </mesh>
