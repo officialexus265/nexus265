@@ -56,6 +56,10 @@ export async function PUT(req: NextRequest) {
   try {
     const admin = await getAdminSession();
     if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const limited = await rateLimit(req, "chat-pending-resolve", 20, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 16 * 1024) return NextResponse.json({ error: "Pending update is too large" }, { status: 413 });
     const body = await req.json();
 
     if (body.createFaq) {
