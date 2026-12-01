@@ -3,6 +3,21 @@ import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 
+import { isSafeNavigationUrl } from "@/lib/safe-url";
+
+function isSafeNavigationUrl(value: string): boolean {
+  if (value.length > 2048 || value.trim() !== value || /[\\\u0000-\u001f]/.test(value)) return false;
+  if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") && !value.includes("\\")) {
+    return true;
+  }
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 const DEFAULT_WELCOME =
   "Hi! Welcome to nexus265. How can I help you today? Pick an option below, or type your question.";
 
@@ -102,7 +117,7 @@ export async function PUT(req: NextRequest) {
             typeof option.label !== "string" || !option.label.trim() || option.label.length > 200 ||
             (option.id !== undefined && (typeof option.id !== "string" || option.id.length > 128)) ||
             (option.url !== undefined && option.url !== null &&
-              (typeof option.url !== "string" || option.url.length > 2048)) ||
+              (typeof option.url !== "string" || !isSafeNavigationUrl(option.url))) ||
             (option.nextNodeId !== undefined && option.nextNodeId !== null &&
               (typeof option.nextNodeId !== "string" || option.nextNodeId.length > 128)) ||
             (option.sortOrder !== undefined && !Number.isFinite(option.sortOrder))) {
