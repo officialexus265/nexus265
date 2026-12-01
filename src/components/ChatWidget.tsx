@@ -1,4 +1,5 @@
 "use client";
+import { isSafeNavigationUrl } from "@/lib/safe-url";
 
 import { useMemo, useEffect, useRef, useState } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
@@ -254,6 +255,10 @@ export function ChatWidget() {
     }
 
     if (opt.action === "url" && opt.url) {
+      if (!isSafeNavigationUrl(opt.url)) {
+        pushBot("That link is invalid. Please choose another option.");
+        return;
+      }
       pushBot(`Opening ${opt.label}…`);
       window.location.href = opt.url;
       return;
@@ -272,8 +277,12 @@ export function ChatWidget() {
         pushBot("That path isn't connected yet. Connect it in Train bot, or talk to a human.");
       }
       if (opt.action === "next_url" && opt.url) {
-        // optional: open in new tab so chat remains
-        window.open(opt.url, "_blank", "noopener,noreferrer");
+        if (isSafeNavigationUrl(opt.url)) {
+          // Open in a new tab so chat remains.
+          window.open(opt.url, "_blank", "noopener,noreferrer");
+        } else {
+          pushBot("That link is invalid. Please choose another option.");
+        }
       }
     }
   };
