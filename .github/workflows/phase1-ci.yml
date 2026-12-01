@@ -2,6 +2,8 @@ name: Phase 1 CI
 on:
   push:
     branches: [security/phase-1, main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: phase-1-security-${{ github.ref }}
