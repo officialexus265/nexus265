@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { uploadImage } from "@/lib/upload";
-import { SiteSettings, defaultSettings, HeroSlide, defaultSlide1, defaultSlide2, defaultSlide3 } from "@/types";
+import { SiteSettings, defaultSettings, defaultSlide1, defaultSlide2, defaultSlide3 } from "@/types";
 
 
 function AccountForm() {

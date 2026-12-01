@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/settings";
@@ -71,7 +70,7 @@ export function ChatWidget() {
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentNode = botNodes.find((n) => n.id === currentNodeId) || null;
-  const currentOptions = currentNode?.options || [];
+  const currentOptions = useMemo(() => currentNode?.options ?? [], [currentNode?.options]);
 
   useEffect(() => {
     if (open) {
