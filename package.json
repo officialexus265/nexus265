@@ -52,6 +52,7 @@
     "effect": "3.22.1",
     "next": {
       "postcss": "8.5.26"
-    }
+    },
+    "cross-spawn": "7.1.0"
   }
 }
