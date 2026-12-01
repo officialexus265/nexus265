@@ -31,7 +31,8 @@ type AvailableProject = {
   demoUrl?: string | null;
   newPrice?: number | null;
   oldPrice?: number | null;
-};
+  isForSale: boolean;
+}
 
 type BotNode = {
   id: string;
@@ -90,7 +91,7 @@ export function ChatWidget() {
 
   useEffect(() => {
     if (open) {
-      fetch("/api/websites?public=1&forSale=1")
+      fetch("/api/websites?public=1")
         .then((r) => (r.ok ? r.json() : []))
         .then((items) => setAvailableProjects(Array.isArray(items) ? items : []))
         .catch(() => setAvailableProjects([]));
@@ -284,7 +285,7 @@ export function ChatWidget() {
     let projects = availableProjects;
     if (projects.length === 0) {
       try {
-        const response = await fetch("/api/websites?public=1&forSale=1", { cache: "no-store" });
+        const response = await fetch("/api/websites?public=1", { cache: "no-store" });
         if (response.ok) {
           const data = await response.json();
           projects = Array.isArray(data) ? data : [];
@@ -303,13 +304,13 @@ export function ChatWidget() {
     pushBot(`Here are the ${projects.length} project${projects.length === 1 ? "" : "s"} currently available for purchase. Select one to see its details.`);
   };
 
-  const chooseProject = (project: AvailableProject) => {
+  const chooseProject = (project: AvailableProject, recordVisitor = true) => {
     setProjectOptions([]);
     setSelectedProject(project);
     const price = typeof project.newPrice === "number"
       ? ` Listed price: ${project.newPrice}.`
       : "";
-    pushVisitor(project.title);
+    if (recordVisitor) pushVisitor(project.title);
     pushBot(`${project.title}: ${project.description}${price} Would you like to discuss purchasing this project or request more information?`);
   };
 
@@ -390,7 +391,7 @@ export function ChatWidget() {
         normalizedQuestion.includes(normalizedTitle);
     });
     if (namedProject && normalizedQuestion.length >= 3) {
-      chooseProject(namedProject);
+      chooseProject(namedProject, false);
       return;
     }
 
@@ -637,6 +638,7 @@ export function ChatWidget() {
                   >
                     <span className="block text-sm font-semibold text-foreground">{project.title}</span>
                     <span className="block text-xs text-muted line-clamp-2 mt-1">{project.description}</span>
+                    <span className="block text-[10px] text-accent mt-1">{project.isForSale ? "Available for purchase" : "Portfolio project"}</span>
                     {typeof project.newPrice === "number" && (
                       <span className="block text-xs text-accent mt-1">Listed price: {project.newPrice}</span>
                     )}
