@@ -5,11 +5,6 @@ const prisma = new PrismaClient();
 
 async function main() {
   const email = (process.env.ADMIN_EMAIL || "officialnexus265@gmail.com").trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password || password.length < 16) {
-    throw new Error("ADMIN_PASSWORD must be set and contain at least 16 characters.");
-  }
-
   const existingAdmin = await prisma.user.findUnique({ where: { email } });
   if (existingAdmin) {
     // Promote the configured existing account without unexpectedly resetting
@@ -19,6 +14,10 @@ async function main() {
       data: { role: "admin" },
     });
   } else {
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password || password.length < 16) {
+      throw new Error("ADMIN_PASSWORD must be set and contain at least 16 characters when creating a new administrator.");
+    }
     const hashed = await bcrypt.hash(password, 12);
     await prisma.user.create({
       data: {

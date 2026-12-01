@@ -39,7 +39,7 @@ Never commit `.env`, `.env.local`, production credentials, or downloaded service
 
 ## Production database rollout
 
-The production schema is managed with checked-in Prisma migrations. Vercel runs `scripts/migrate-production.mjs` automatically in the `prebuild` lifecycle for Production deployments only. The script baselines the pre-existing schema once, runs `prisma migrate deploy`, and then runs the idempotent administrator seed; Preview and local builds do not apply production migrations. Ensure the Vercel Production environment has the correct `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` before deploying. The seed promotes the configured existing administrator without changing that account’s password.
+The production schema is managed with checked-in Prisma migrations. Vercel runs `scripts/migrate-production.mjs` automatically in the `prebuild` lifecycle for Production deployments only. The script baselines the pre-existing schema once, runs `prisma migrate deploy`, and then runs the idempotent administrator seed; Preview and local builds do not apply production migrations. Ensure the Vercel Production environment has the correct `DATABASE_URL` and `ADMIN_EMAIL` before deploying. `ADMIN_PASSWORD` is required only if the configured administrator account does not already exist. The seed promotes an existing administrator without changing that account’s password.
 
 Before the first migration-enabled Production deployment, take a verified PostgreSQL backup and confirm that it can be restored. This migration is incremental from the existing application schema: it adds `User.role` with the default `user` (preserving existing users), and creates `ChatPresence` and `ApiRateLimit` plus its index. It does not drop or rewrite existing application tables. The production administrator is promoted by the deployment seed without resetting the existing password.
 
@@ -65,7 +65,7 @@ Contact form email requires:
 ## Security notes
 
 - The administrator role is stored in the database and checked server-side for privileged API operations.
-- The administrator seed requires `ADMIN_PASSWORD` when creating a new account; there is no built-in default password.
+- The administrator seed requires `ADMIN_PASSWORD` only when creating a new account; it does not reset an existing administrator password.
 - Visitor chat message access is tied to an HttpOnly, SameSite cookie issued when a chat is created.
 - Public clients cannot retrieve the administrator's active visitor session ID.
 - Contact form submissions, chat creation/messages, pending questions and uploads are rate-limited using PostgreSQL.
