@@ -5,19 +5,6 @@ import { rateLimit } from "@/lib/rate-limit";
 
 import { isSafeNavigationUrl } from "@/lib/safe-url";
 
-function isSafeNavigationUrl(value: string): boolean {
-  if (value.length > 2048 || value.trim() !== value || /[\\\u0000-\u001f]/.test(value)) return false;
-  if (value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") && !value.includes("\\")) {
-    return true;
-  }
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-
 const DEFAULT_WELCOME =
   "Hi! Welcome to nexus265. How can I help you today? Pick an option below, or type your question.";
 
