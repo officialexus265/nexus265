@@ -13,7 +13,7 @@ export async function GET() {
       langs = await prisma.botLanguage.findMany();
     }
     return NextResponse.json(langs, {
-      headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch {
     return NextResponse.json([
