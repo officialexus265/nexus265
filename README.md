@@ -23,6 +23,7 @@ Set the required environment variables before starting the application:
 - `DATABASE_URL`: PostgreSQL connection string
 - `NEXTAUTH_SECRET`: strong random secret (at least 32 characters)
 - `NEXTAUTH_URL`: canonical application URL
+- `ADMIN_ACCESS_CODE`: private URL segment that reveals the admin login page (use a unique random value of at least 20 characters; never share it publicly)
 - `ADMIN_EMAIL`: administrator email to create/update through the seed script
 - `ADMIN_PASSWORD`: strong password (at least 16 characters); used only when the seed creates a new administrator
 
@@ -44,6 +45,12 @@ The production schema is managed with checked-in Prisma migrations. Vercel runs 
 Before the first migration-enabled Production deployment, take a verified PostgreSQL backup and confirm that it can be restored. This migration is incremental from the existing application schema: it adds `User.role` with the default `user` (preserving existing users), and creates `ChatPresence` and `ApiRateLimit` plus its index. It does not drop or rewrite existing application tables. The production administrator is promoted by the deployment seed without resetting the existing password.
 
 Do not use `prisma db push` or `--accept-data-loss` for production schema changes. For every future schema change, create and review a new migration with `prisma migrate dev`, commit the generated SQL, and let Production deployment apply it with `prisma migrate deploy`.
+
+## Private administrator entry path
+
+The public navbar does not expose a Login link. Set `ADMIN_ACCESS_CODE` in the Vercel Production environment (and locally in `.env.local`) to a unique random path segment. Visiting `https://your-domain.example/<ADMIN_ACCESS_CODE>` rewrites internally to the login page; visiting `/login` directly returns 404. The administrator must still authenticate with the existing email and password. The URL code is an obscurity layer, not a substitute for account authentication. Keep it private and rotate it by changing the environment variable.
+
+Set this variable before deploying the private-login change. If it is absent, the login page remains inaccessible by URL.
 
 ## Optional services
 

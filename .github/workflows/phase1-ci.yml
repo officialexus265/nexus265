@@ -2,6 +2,8 @@ name: Phase 1 CI
 on:
   push:
     branches: [security/phase-1, main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: phase-1-security-${{ github.ref }}
@@ -47,6 +49,8 @@ jobs:
       - run: npx prisma generate
       - name: Create the pre-migration database shape
         run: npx prisma db push --schema=prisma/baseline.prisma
+      - name: Regenerate Prisma Client from the current schema
+        run: npx prisma generate --schema=prisma/schema.prisma
       - name: Apply and verify checked-in migrations
         run: node scripts/migrate-production.mjs && npx prisma migrate status
       - name: Chatbot matching tests

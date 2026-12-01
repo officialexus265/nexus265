@@ -46,6 +46,7 @@ export interface SiteSettings {
   logo: string;
   heroImage: string; // kept for slide 1 fallback
   favicon: string;
+  ogImage: string;
   email: string;
   phone: string;
   whatsapp: string;
@@ -118,6 +119,7 @@ export const defaultSettings: SiteSettings = {
   logo: "",
   heroImage: "",
   favicon: "",
+  ogImage: "",
   email: "officialnexus265@gmail.com",
   phone: "+265999939040",
   whatsapp: "265999939040",

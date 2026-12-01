@@ -9,7 +9,6 @@ import {
   Menu,
   X,
   Briefcase,
-  LogIn,
   Home,
   ShoppingBag,
   Mail,
@@ -114,12 +113,7 @@ export function Navbar() {
                   Dashboard
                 </Link>
               )
-            ) : (
-              <Link href="/login" className="btn-outline text-sm py-2 px-4">
-                <LogIn className="w-4 h-4" />
-                Login
-              </Link>
-            )}
+            ) : null}
           </div>
 
           <button
@@ -187,16 +181,7 @@ export function Navbar() {
                       Dashboard
                     </Link>
                   )
-                ) : (
-                  <Link
-                    href="/login"
-                    onClick={() => setOpen(false)}
-                    className="btn-outline justify-center text-sm"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    Login
-                  </Link>
-                )}
+                ) : null}
               </div>
             </div>
           </motion.div>

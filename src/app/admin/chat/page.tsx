@@ -40,7 +40,6 @@ export default function AdminChatPage() {
   const [faqForm, setFaqForm] = useState({ question: "", answer: "" });
   const [alertsOn, setAlertsOn] = useState(true);
   const [notifyReady, setNotifyReady] = useState(false);
-  const [installHint, setInstallHint] = useState(false);
   const [training, setTraining] = useState(false);
   const [trainingMessage, setTrainingMessage] = useState("");
 
@@ -208,7 +207,6 @@ export default function AdminChatPage() {
     const handler = (e: Event) => {
       e.preventDefault();
       deferredPrompt.current = e as unknown as { prompt: () => Promise<void> };
-      setInstallHint(true);
     };
     window.addEventListener("beforeinstallprompt", handler);
     return () => window.removeEventListener("beforeinstallprompt", handler);
@@ -217,7 +215,6 @@ export default function AdminChatPage() {
   const installPwa = async () => {
     if (deferredPrompt.current) {
       await deferredPrompt.current.prompt();
-      setInstallHint(false);
     } else {
       alert(
         "To install: open browser menu → “Add to Home Screen” / “Install app”. Then open nexus265 from your home screen so chat alerts stay active."
@@ -361,13 +358,6 @@ export default function AdminChatPage() {
             ))}
           </div>
         </div>
-        {installHint && (
-          <div className="max-w-6xl mx-auto px-3 sm:px-4 pb-3">
-            <p className="text-xs text-accent">
-              Install this app on your phone for stronger chat alerts when the browser is in the background.
-            </p>
-          </div>
-        )}
         {!notifyReady && alertsOn && (
           <div className="max-w-6xl mx-auto px-3 sm:px-4 pb-3">
             <button type="button" onClick={enableAlerts} className="text-xs text-muted underline">
