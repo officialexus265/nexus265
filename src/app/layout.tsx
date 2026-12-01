@@ -55,6 +55,11 @@ export async function generateMetadata(): Promise<Metadata> {
     description: "Portfolio, marketplace and command center — where ideas connect.",
     keywords: ["portfolio", "websites", "web development", "projects for sale", "hire developer"],
     manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "black-translucent",
+      title: siteName,
+    },
     icons: {
       icon: favicon || "/favicon.ico",
       shortcut: favicon || "/favicon.ico",
