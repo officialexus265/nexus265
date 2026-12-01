@@ -1,28 +1,84 @@
-const CACHE = "nexus265-v1";
-// Never precache authenticated admin pages or private inbox content.
-const PRECACHE = ["/", "/manifest.webmanifest"];
+const CACHE = "nexus265-v2";
+const HOME_URL = new URL("/", self.location.origin).toString();
+const MANIFEST_URL = new URL("/manifest.webmanifest", self.location.origin).toString();
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting())
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((key) => key.startsWith("nexus265-") && key !== CACHE)
+          .map((key) => caches.delete(key))
+      )
     ).then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== "GET") return;
-  if (url.pathname.startsWith("/api/")) return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => cached))
-  );
+  const request = event.request;
+  const url = new URL(request.url);
+
+  // Only handle same-origin GET requests. Let APIs, Next.js assets, RSC
+  // payloads, uploads, and third-party resources use the normal network path.
+  if (
+    request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/_next/")
+  ) {
+    return;
+  }
+
+  // HTML must be network-first so a deployment cannot leave visitors with
+  // markup that references JavaScript/CSS chunks from an older deployment.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request);
+          if (url.pathname === "/" && response.ok) {
+            const cache = await caches.open(CACHE);
+            await cache.put(HOME_URL, response.clone());
+          }
+          return response;
+        } catch (error) {
+          // Only the public homepage is an offline fallback. Never serve
+          // cached admin, login, or other potentially private pages.
+          if (url.pathname === "/") {
+            const cachedHome = await caches.match(HOME_URL);
+            if (cachedHome) return cachedHome;
+          }
+          throw error;
+        }
+      })()
+    );
+    return;
+  }
+
+  // Keep the web app manifest fresh, with a cached copy only as an
+  // offline fallback. Other resources are deliberately not runtime-cached.
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request);
+          if (response.ok) {
+            const cache = await caches.open(CACHE);
+            await cache.put(MANIFEST_URL, response.clone());
+          }
+          return response;
+        } catch (error) {
+          const cachedManifest = await caches.match(MANIFEST_URL);
+          if (cachedManifest) return cachedManifest;
+          throw error;
+        }
+      })()
+    );
+  }
 });
 
 // Notification click → open admin chat
@@ -42,7 +98,7 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-// Allow page to show notification via SW (works better when tab in background)
+// Allow page to show notification via SW (works better when tab is in background)
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SHOW_NOTIFICATION") {
     const { title, body, sessionId } = event.data;
