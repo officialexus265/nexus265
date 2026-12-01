@@ -72,14 +72,6 @@ function uid(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function normalizeAction(action: string): BotOption["action"] {
-  if (action === "url") return "next_url";
-  if (action === "human") return "human";
-  if (action === "next_url") return "next_url";
-  if (action === "next") return "next";
-  return "next";
-}
-
 type MessageFlowNode = Node<BotNodeData, "message">;
 
 function MessageNode({ id, data, selected }: NodeProps<MessageFlowNode>) {

@@ -149,7 +149,6 @@ export default function AdminPage() {
     if (params.get("new") === "1" || params.get("new") === "true") {
       openNew();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const openEdit = (site: Website) => {
