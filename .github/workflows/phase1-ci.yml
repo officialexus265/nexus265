@@ -92,6 +92,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Install dependencies
+        run: npm ci
       - name: Dependency security audit
         run: npm audit --audit-level=low
       - run: npx prisma generate
@@ -120,6 +121,7 @@ SAFE_WORKFLOW
           git add package-lock.json .github/workflows/phase1-ci.yml
           git commit -m "fix(deps): sync lockfile for Three.js packages"
           git push
+          git config --local --unset-all http.https://github.com/.extraheader || true
       - name: Install dependencies
         run: npm ci
       - name: Dependency security audit
