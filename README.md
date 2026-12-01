@@ -74,3 +74,6 @@ npm run build
 npm run db:push
 npm run db:seed
 ```
+
+
+Security hardening and dependency verification are being completed on `security/phase-1`. Do not deploy or merge this branch until the final review and explicit release approval.
