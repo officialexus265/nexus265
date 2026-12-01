@@ -14,7 +14,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ci-only
           POSTGRES_DB: nexus265
         ports:
           - 5432:5432
@@ -24,7 +24,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nexus265?schema=public
+      DATABASE_URL: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}-ci-only@localhost:5432/nexus265?schema=public
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ci-temporary-secret-for-build-only-123456789
       ADMIN_EMAIL: ci-admin@example.com
