@@ -29,9 +29,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}-ci-only@localhost:5432/nexus265?schema=public
       NEXTAUTH_URL: http://localhost:3000
-      NEXTAUTH_SECRET: ci-temporary-secret-for-build-only-123456789
+      NEXTAUTH_SECRET: ci-${{ github.run_id }}-${{ github.run_attempt }}-build-only-secret-value
       ADMIN_EMAIL: ci-admin@example.com
-      ADMIN_PASSWORD: ci-temporary-password-not-for-production
+      ADMIN_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}-build-only-password
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
