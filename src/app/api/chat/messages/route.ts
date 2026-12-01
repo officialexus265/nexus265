@@ -31,6 +31,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 16 * 1024) return NextResponse.json({ error: "Message request is too large" }, { status: 413 });
     const body = await req.json();
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     const messageText = typeof body.text === "string" ? body.text.trim() : "";
