@@ -30,7 +30,7 @@ export async function GET() {
       orderBy: { createdAt: "asc" },
     });
     return NextResponse.json({ nodes }, {
-      headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=60" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (e) {
     console.error("[bot/flow GET]", e);
