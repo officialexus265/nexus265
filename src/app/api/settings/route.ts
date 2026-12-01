@@ -79,6 +79,7 @@ export async function PUT(req: NextRequest) {
         logo: body.logo || null,
         heroImage: body.heroImage || null,
         favicon: body.favicon || null,
+        ogImage: body.ogImage || null,
         email: body.email,
         phone: body.phone,
         whatsapp: body.whatsapp,
