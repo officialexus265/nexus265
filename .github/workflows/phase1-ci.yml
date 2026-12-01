@@ -47,6 +47,8 @@ jobs:
         run: npm run test:bot-matching
       - name: Visitor session security tests
         run: npm run test:chat-session
+      - name: Chatbot navigation URL tests
+        run: npm run test:safe-url
       - name: TypeScript
         run: npx tsc --noEmit
       - name: ESLint
