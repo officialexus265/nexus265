@@ -132,6 +132,10 @@ export async function PUT(req: NextRequest) {
     const limited = await rateLimit(req, "chat-faq-write", 30, 10 * 60 * 1000);
     if (limited) return limited;
     const body = await req.json();
+    const existingFaq = await prisma.chatFaq.findUnique({
+      where: { id: body.id },
+      select: { parentId: true },
+    });
     const faq = await prisma.chatFaq.update({
       where: { id: body.id },
       data: {
@@ -142,6 +146,9 @@ export async function PUT(req: NextRequest) {
         isActive: body.isActive !== false,
       },
     });
+    if (existingFaq?.parentId === null && faq.isActive) {
+      await saveBotTrainingAnswer(faq.question, faq.answer);
+    }
     return NextResponse.json(faq);
   } catch (e) {
     console.error(e);
