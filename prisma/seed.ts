@@ -4,24 +4,31 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL || "officialnexus265@gmail.com";
+  const email = (process.env.ADMIN_EMAIL || "officialnexus265@gmail.com").trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
   if (!password || password.length < 16) {
     throw new Error("ADMIN_PASSWORD must be set and contain at least 16 characters.");
   }
 
-  const hashed = await bcrypt.hash(password, 12);
-
-  await prisma.user.upsert({
-    where: { email },
-    update: { password: hashed, role: "admin" },
-    create: {
-      email,
-      password: hashed,
-      name: "Admin",
-      role: "admin",
-    },
-  });
+  const existingAdmin = await prisma.user.findUnique({ where: { email } });
+  if (existingAdmin) {
+    // Promote the configured existing account without unexpectedly resetting
+    // its password during a schema rollout or routine seed.
+    await prisma.user.update({
+      where: { id: existingAdmin.id },
+      data: { role: "admin" },
+    });
+  } else {
+    const hashed = await bcrypt.hash(password, 12);
+    await prisma.user.create({
+      data: {
+        email,
+        password: hashed,
+        name: "Admin",
+        role: "admin",
+      },
+    });
+  }
 
   await prisma.siteSettings.upsert({
     where: { id: "default" },
