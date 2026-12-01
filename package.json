@@ -11,7 +11,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
     "test:bot-matching": "tsx --test src/lib/bot-matching.test.ts",
-    "test:chat-session": "tsx --test src/lib/chat-session.test.ts"
+    "test:chat-session": "tsx --test src/lib/chat-session.test.ts",
+    "test:safe-url": "tsx --test src/lib/safe-url.test.ts"
   },
   "dependencies": {
     "next": "^15.5.29",
