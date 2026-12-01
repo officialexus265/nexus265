@@ -642,7 +642,7 @@ export function ChatWidget() {
                     <span className="block text-sm font-semibold text-foreground">{project.title}</span>
                     <span className="block text-xs text-muted line-clamp-2 mt-1">{project.description}</span>
                     <span className="block text-[10px] text-accent mt-1">{project.isForSale ? "Available for purchase" : "Portfolio project"}</span>
-                    {typeof project.newPrice === "number" && (
+                    {project.isForSale && typeof project.newPrice === "number" && (
                       <span className="block text-xs text-accent mt-1">Listed price: {project.newPrice}</span>
                     )}
                   </button>
@@ -654,10 +654,10 @@ export function ChatWidget() {
               <div className="rounded-xl border border-accent/30 bg-accent/5 p-3 space-y-2 text-xs">
                 <p className="font-semibold text-foreground">{selectedProject.title}</p>
                 <div className="flex flex-wrap gap-3">
-                  {selectedProject.liveUrl && (
+                  {selectedProject.liveUrl && isSafeNavigationUrl(selectedProject.liveUrl) && (
                     <a href={selectedProject.liveUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">View live project</a>
                   )}
-                  {selectedProject.demoUrl && (
+                  {selectedProject.demoUrl && isSafeNavigationUrl(selectedProject.demoUrl) && (
                     <a href={selectedProject.demoUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">Open demo</a>
                   )}
                   <button type="button" onClick={() => connectHuman(`I'm interested in ${selectedProject.title}. Please provide more information.`)} disabled={busy} className="text-accent underline disabled:opacity-50">Talk about this project</button>
