@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET() {
   try {
@@ -11,7 +12,9 @@ export async function GET() {
       });
       langs = await prisma.botLanguage.findMany();
     }
-    return NextResponse.json(langs);
+    return NextResponse.json(langs, {
+      headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" },
+    });
   } catch {
     return NextResponse.json([
       { id: "en", code: "en", name: "English", isActive: true, isDefault: true },
@@ -21,23 +24,41 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getAdminSession();
-    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const body = await req.json();
-    if (!body.code || !body.name) {
-      return NextResponse.json({ error: "code and name required" }, { status: 400 });
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const limited = await rateLimit(req, "bot-language-create", 10, 60 * 60 * 1000);
+    if (limited) return limited;
+
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 8 * 1024) {
+      return NextResponse.json({ error: "Request is too large" }, { status: 413 });
     }
+
+    const body = await req.json();
+    const code = typeof body?.code === "string" ? body.code.trim().toLowerCase() : "";
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/.test(code) || !name || name.length > 80) {
+      return NextResponse.json({ error: "A valid language code and name are required" }, { status: 400 });
+    }
+    if (body.isActive !== undefined && typeof body.isActive !== "boolean") {
+      return NextResponse.json({ error: "isActive must be a boolean" }, { status: 400 });
+    }
+
     const lang = await prisma.botLanguage.create({
       data: {
-        code: String(body.code).toLowerCase(),
-        name: body.name,
-        isActive: !!body.isActive,
+        code,
+        name,
+        isActive: body.isActive === true,
         isDefault: false,
       },
     });
-    return NextResponse.json(lang, { status: 201 });
+    return NextResponse.json(lang, {
+      status: 201,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (e) {
-    console.error(e);
-    return NextResponse.json({ error: "Failed (code may already exist)" }, { status: 500 });
+    console.error("[bot/languages POST]", e);
+    return NextResponse.json({ error: "Unable to create language (code may already exist)" }, { status: 400 });
   }
 }
