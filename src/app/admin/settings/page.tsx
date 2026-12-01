@@ -124,6 +124,7 @@ export default function AdminSettingsPage() {
   >("branding");
   const logoInputRef = useRef<HTMLInputElement>(null);
   const heroInputRef = useRef<HTMLInputElement>(null);
+  const ogImageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const auth = localStorage.getItem("devhub_auth");
@@ -148,7 +149,7 @@ export default function AdminSettingsPage() {
 
   const handleFile = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    field: "logo" | "heroImage" | "favicon"
+    field: "logo" | "heroImage" | "favicon" | "ogImage"
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -367,6 +368,51 @@ export default function AdminSettingsPage() {
                 className="hidden"
                 onChange={(e) => handleFile(e, "heroImage")}
               />
+            </div>
+          </div>
+
+          {/* Open Graph / social preview image */}
+          <div>
+            <label className="block text-sm text-muted mb-1.5">Social sharing image (Open Graph, 1200 × 630 recommended)</label>
+            <div className="space-y-3">
+              {form.ogImage ? (
+                <div className="relative w-full aspect-[1200/630] max-h-48 rounded-xl overflow-hidden bg-background border border-border">
+                  <Image src={form.ogImage} alt="Social sharing preview" fill className="object-cover" unoptimized />
+                </div>
+              ) : (
+                <div className="w-full h-28 rounded-xl bg-background border border-dashed border-border flex items-center justify-center text-muted text-sm">
+                  No social sharing image uploaded
+                </div>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => ogImageInputRef.current?.click()}
+                  disabled={uploading}
+                  className="btn-outline text-sm py-2 px-3 disabled:opacity-50"
+                >
+                  <Upload className="w-4 h-4" />
+                  {uploading ? "Uploading..." : "Upload social image"}
+                </button>
+                {form.ogImage && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, ogImage: "" })}
+                    className="btn-outline text-sm py-2 px-3 text-red-400 border-red-500/30"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Remove
+                  </button>
+                )}
+              </div>
+              <input
+                ref={ogImageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                className="hidden"
+                onChange={(e) => handleFile(e, "ogImage")}
+              />
+              <p className="text-xs text-muted">Used for WhatsApp, Facebook and other link previews. Some platforms cache previews; allow time for them to refresh.</p>
             </div>
           </div>
 
