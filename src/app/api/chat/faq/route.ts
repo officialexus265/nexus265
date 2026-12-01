@@ -131,7 +131,16 @@ export async function PUT(req: NextRequest) {
     }
     const limited = await rateLimit(req, "chat-faq-write", 30, 10 * 60 * 1000);
     if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 64 * 1024) return NextResponse.json({ error: "FAQ request is too large" }, { status: 413 });
     const body = await req.json();
+    if (typeof body?.id !== "string" || !body.id ||
+        typeof body.question !== "string" || !body.question.trim() || body.question.length > 500 ||
+        typeof body.answer !== "string" || !body.answer.trim() || body.answer.length > 4000 ||
+        (body.options !== undefined && !Array.isArray(body.options)) ||
+        (Array.isArray(body.options) && body.options.length > 50)) {
+      return NextResponse.json({ error: "Invalid FAQ data" }, { status: 400 });
+    }
     const existingFaq = await prisma.chatFaq.findUnique({
       where: { id: body.id },
       select: { parentId: true },
