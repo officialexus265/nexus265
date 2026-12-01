@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useMemo, useState, Suspense } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import {
   Text,
   Float,
@@ -9,7 +9,6 @@ import {
   Image as DreiImage,
   Environment,
   ContactShadows,
-  Html,
 } from "@react-three/drei";
 import * as THREE from "three";
 import { motion } from "framer-motion";
@@ -26,14 +25,12 @@ function ProjectCard({
   position,
   rotation,
   index,
-  total,
   onClick,
 }: {
   website: Website;
   position: [number, number, number];
   rotation: [number, number, number];
   index: number;
-  total: number;
   onClick: (w: Website) => void;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -95,7 +92,6 @@ function ProjectCard({
             anchorX="center"
             anchorY="middle"
             maxWidth={1.6}
-            font="/fonts/inter-medium.woff" // fallback will use default
           >
             {website.title}
           </Text>
@@ -116,7 +112,6 @@ function ProjectRing({
   onSelect: (w: Website) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const { viewport } = useThree();
 
   // Auto-rotate slowly + respond to mouse
   useFrame((state) => {
@@ -162,7 +157,6 @@ function ProjectRing({
             position={[x, y, z]}
             rotation={[0, rotY, 0]}
             index={i}
-            total={items.length}
             onClick={onSelect}
           />
         );
