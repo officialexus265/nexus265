@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
@@ -29,12 +29,15 @@ export const metadata: Metadata = {
   description: "Portfolio, marketplace and command center — where ideas connect.",
   keywords: ["portfolio", "websites", "web development", "projects for sale", "hire developer"],
   manifest: "/manifest.webmanifest",
-  themeColor: "#6366f1",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "nexus265",
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#6366f1",
 };
 
 export default function RootLayout({
