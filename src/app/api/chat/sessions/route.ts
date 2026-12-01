@@ -27,6 +27,8 @@ export async function POST(req: NextRequest) {
     const limited = await rateLimit(req, "chat-session-create", 10, 600000);
     if (limited) return limited;
 
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 512 * 1024) return NextResponse.json({ error: "Chat history is too large" }, { status: 413 });
     const body = await req.json();
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "Visitor";
     const email = typeof body.email === "string" ? body.email.trim().slice(0, 254) : null;
