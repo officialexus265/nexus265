@@ -27,6 +27,13 @@ async function loginRateLimited(
         .digest("hex"),
       limit: 10,
     },
+    {
+      // A per-account bucket prevents attackers from bypassing throttling with many IPs.
+      key: createHash("sha256")
+        .update(`${secret}:auth-email:${email}`)
+        .digest("hex"),
+      limit: 15,
+    },
   ];
 
   for (const item of keys) {
