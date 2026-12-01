@@ -3,6 +3,7 @@ import { isSafeNavigationUrl } from "@/lib/safe-url";
 
 import { useMemo, useEffect, useRef, useState } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useSettings } from "@/lib/settings";
 import { speakAsAgent, stopAgentVoice } from "@/lib/agent-voice";
@@ -22,6 +23,16 @@ type BotOpt = {
   url?: string | null;
 };
 
+type AvailableProject = {
+  id: string;
+  title: string;
+  description: string;
+  liveUrl: string;
+  demoUrl?: string | null;
+  newPrice?: number | null;
+  oldPrice?: number | null;
+};
+
 type BotNode = {
   id: string;
   title: string;
@@ -39,6 +50,10 @@ export function ChatWidget() {
   const [currentNodeId, setCurrentNodeId] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [humanMode, setHumanMode] = useState(false);
+  const [availableProjects, setAvailableProjects] = useState<AvailableProject[]>([]);
+  const [projectOptions, setProjectOptions] = useState<AvailableProject[]>([]);
+  const [selectedProject, setSelectedProject] = useState<AvailableProject | null>(null);
+  const [handoffError, setHandoffError] = useState(false);
 
   const effectiveGender: "male" | "female" =
     visitorGender || (settings.agentGender === "male" ? "male" : "female");
@@ -75,6 +90,10 @@ export function ChatWidget() {
 
   useEffect(() => {
     if (open) {
+      fetch("/api/websites?public=1&forSale=1")
+        .then((r) => (r.ok ? r.json() : []))
+        .then((items) => setAvailableProjects(Array.isArray(items) ? items : []))
+        .catch(() => setAvailableProjects([]));
       fetch("/api/bot/flow")
         .then((r) => (r.ok ? r.json() : { nodes: [] }))
         .then((d) => {
@@ -192,22 +211,23 @@ export function ChatWidget() {
 
   const connectHuman = async (prefill?: string) => {
     setBusy(true);
+    setHandoffError(false);
     try {
       let presenceNote = "";
       try {
-        const pr = await fetch("/api/chat/presence");
+        const pr = await fetch("/api/chat/presence", { cache: "no-store" });
         if (pr.ok) {
           const p = await pr.json();
           if (p.busy) {
             presenceNote =
-              "The agent is currently assisting other customers and will get to you shortly after.";
+              "The developer is currently assisting another customer. Your message will be queued.";
           } else if (!p.online) {
             presenceNote =
-              "The agent is offline right now — leave a message and they'll be notified.";
+              "The developer is currently offline. Leave your message and they will be notified.";
           }
         }
       } catch {
-        /* ignore */
+        // Presence is informational; continue trying to create the chat request.
       }
 
       const history = [...messages];
@@ -218,7 +238,7 @@ export function ChatWidget() {
       }
       const handoffMessage = presenceNote
         ? presenceNote + " Type your message below."
-        : "You're connected to the developer queue. Type your message — they'll reply as soon as they can.";
+        : "Your message has been added to the developer queue. Type your message and the developer will reply as soon as possible.";
       history.push({ id: `handoff-notice-${Date.now()}`, sender: "bot", body: handoffMessage });
       const res = await fetch("/api/chat/sessions", {
         method: "POST",
@@ -230,20 +250,67 @@ export function ChatWidget() {
           message: prefill || "I'd like to talk to a human agent.",
         }),
       });
-      const data = await res.json();
-      if (res.ok) {
-        setSessionId(data.id);
-        setHumanMode(true);
-        setCurrentNodeId(null);
-        pushBot(handoffMessage);
-      } else {
-        pushBot(
-          "Couldn't reach live chat right now. Please use the Contact page or WhatsApp."
-        );
+
+      if (!res.ok) {
+        setHandoffError(true);
+        const message = res.status === 429
+          ? "The chat service is receiving too many requests. Please wait a moment and try again, or contact us directly."
+          : res.status === 403
+            ? "This chat session has expired. Please refresh the page and try again, or contact us directly."
+            : "I couldn't create your live-chat request because the chat service did not accept it. This does not necessarily mean the developer is offline. Please try again or contact us directly.";
+        pushBot(message);
+        return;
       }
+
+      const data = await res.json();
+      if (!data?.id) throw new Error("Chat service returned an invalid response.");
+      setSessionId(data.id);
+      setHumanMode(true);
+      setCurrentNodeId(null);
+      pushBot(handoffMessage);
+    } catch {
+      setHandoffError(true);
+      pushBot(
+        "I couldn't send your live-chat request because the service could not be reached. This does not necessarily mean the developer is offline. Please try again or contact us directly."
+      );
     } finally {
       setBusy(false);
     }
+  };
+
+  const showAvailableProjects = async () => {
+    setCurrentNodeId(null);
+    setSelectedProject(null);
+    let projects = availableProjects;
+    if (projects.length === 0) {
+      try {
+        const response = await fetch("/api/websites?public=1&forSale=1", { cache: "no-store" });
+        if (response.ok) {
+          const data = await response.json();
+          projects = Array.isArray(data) ? data : [];
+          setAvailableProjects(projects);
+        }
+      } catch {
+        // Show the empty-state message below.
+      }
+    }
+    if (projects.length === 0) {
+      setProjectOptions([]);
+      pushBot("I don't have any projects listed for sale at the moment. If you're looking for a custom website or app, I can connect you with the developer.");
+      return;
+    }
+    setProjectOptions(projects);
+    pushBot(`Here are the ${projects.length} project${projects.length === 1 ? "" : "s"} currently available for purchase. Select one to see its details.`);
+  };
+
+  const chooseProject = (project: AvailableProject) => {
+    setProjectOptions([]);
+    setSelectedProject(project);
+    const price = typeof project.newPrice === "number"
+      ? ` Listed price: ${project.newPrice}.`
+      : "";
+    pushVisitor(project.title);
+    pushBot(`${project.title}: ${project.description}${price} Would you like to discuss purchasing this project or request more information?`);
   };
 
   const handleOption = async (opt: BotOpt, recordVisitor = true) => {
@@ -291,6 +358,9 @@ export function ChatWidget() {
     const body = text.trim();
     if (!body) return;
     setText("");
+    setHandoffError(false);
+    setProjectOptions([]);
+    setSelectedProject(null);
     pushVisitor(body);
 
     if (humanMode && sessionId) {
@@ -299,6 +369,28 @@ export function ChatWidget() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, text: body, sender: "visitor" }),
       });
+      return;
+    }
+
+    // Route buying/browsing intent to the live catalogue instead of asking visitors to type a project name.
+    const wantsProjects =
+      /\\b(website|websites|web site|app|apps|application|applications|project|projects|template|starter)\\b/i.test(body) &&
+      /\\b(buy|purchase|for sale|available|looking for|want|need|show|list|browse|choose|select)\\b/i.test(body);
+    if (wantsProjects) {
+      await showAvailableProjects();
+      return;
+    }
+
+    // Recognise a project name typed directly by the visitor (e.g. "Thandizo").
+    const normalizedQuestion = normalizeBotText(body);
+    const namedProject = availableProjects.find((project) => {
+      const normalizedTitle = normalizeBotText(project.title);
+      return normalizedTitle === normalizedQuestion ||
+        normalizedTitle.includes(normalizedQuestion) ||
+        normalizedQuestion.includes(normalizedTitle);
+    });
+    if (namedProject && normalizedQuestion.length >= 3) {
+      chooseProject(namedProject);
       return;
     }
 
@@ -533,6 +625,59 @@ export function ChatWidget() {
                 </div>
               </div>
             ))}
+
+            {projectOptions.length > 0 && !humanMode && (
+              <div className="space-y-2 pt-2">
+                {projectOptions.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onClick={() => chooseProject(project)}
+                    className="w-full rounded-xl border border-primary/40 bg-primary/10 px-3 py-2.5 text-left hover:bg-primary/20 transition"
+                  >
+                    <span className="block text-sm font-semibold text-foreground">{project.title}</span>
+                    <span className="block text-xs text-muted line-clamp-2 mt-1">{project.description}</span>
+                    {typeof project.newPrice === "number" && (
+                      <span className="block text-xs text-accent mt-1">Listed price: {project.newPrice}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {selectedProject && (
+              <div className="rounded-xl border border-accent/30 bg-accent/5 p-3 space-y-2 text-xs">
+                <p className="font-semibold text-foreground">{selectedProject.title}</p>
+                <div className="flex flex-wrap gap-3">
+                  {selectedProject.liveUrl && (
+                    <a href={selectedProject.liveUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">View live project</a>
+                  )}
+                  {selectedProject.demoUrl && (
+                    <a href={selectedProject.demoUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline">Open demo</a>
+                  )}
+                  <button type="button" onClick={() => connectHuman(`I'm interested in ${selectedProject.title}. Please provide more information.`)} disabled={busy} className="text-accent underline disabled:opacity-50">Talk about this project</button>
+                </div>
+              </div>
+            )}
+
+            {handoffError && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted space-y-2">
+                <p>The live-chat request was not created. You can still reach the developer using these alternatives:</p>
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/contact" className="text-accent underline">Contact form</Link>
+                  {settings.whatsapp && (
+                    <a
+                      href={`https://wa.me/${settings.whatsapp.replace(/\\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent underline"
+                    >
+                      WhatsApp
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
 
             {!humanMode && !isTyping && currentOptions.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
