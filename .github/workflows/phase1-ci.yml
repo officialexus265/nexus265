@@ -1,7 +1,7 @@
 name: Phase 1 CI
 on:
   push:
-    branches: [security/phase-1]
+    branches: [security/phase-1, main]
   workflow_dispatch:
 concurrency:
   group: phase-1-security-${{ github.ref }}
@@ -45,7 +45,10 @@ jobs:
       - name: Dependency security audit
         run: npm audit --audit-level=low
       - run: npx prisma generate
-      - run: npx prisma db push
+      - name: Create the pre-migration database shape
+        run: npx prisma db push --schema=prisma/baseline.prisma
+      - name: Apply and verify checked-in migrations
+        run: npx prisma migrate deploy && npx prisma migrate status
       - name: Verify administrator seed and role promotion
         run: npm run db:seed
       - name: Chatbot matching tests

@@ -12,7 +12,8 @@
     "postinstall": "prisma generate",
     "test:bot-matching": "tsx --test src/lib/bot-matching.test.ts",
     "test:chat-session": "tsx --test src/lib/chat-session.test.ts",
-    "test:safe-url": "tsx --test src/lib/safe-url.test.ts"
+    "test:safe-url": "tsx --test src/lib/safe-url.test.ts",
+    "prebuild": "if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy && npm run db:seed; else echo \"Skipping production database migration and seed for non-production build\"; fi"
   },
   "dependencies": {
     "next": "^15.5.29",

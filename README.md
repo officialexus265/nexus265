@@ -29,7 +29,7 @@ Set the required environment variables before starting the application:
 Apply the Prisma schema and seed the administrator:
 
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 npx prisma generate
 npm run db:seed
 npm run dev
@@ -39,15 +39,11 @@ Never commit `.env`, `.env.local`, production credentials, or downloaded service
 
 ## Production database rollout
 
-The repository currently manages its Prisma schema with `prisma db push`; it does not contain a Prisma migration history. Treat the first production rollout of the security schema as an explicit database change:
+The production schema is managed with checked-in Prisma migrations. Vercel runs `prisma migrate deploy` and the idempotent administrator seed automatically in the `prebuild` lifecycle for Production deployments only; Preview and local builds do not apply production migrations. Ensure the Vercel Production environment has the correct `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` before deploying. The seed promotes the configured existing administrator without changing that account’s password.
 
-1. Take a verified PostgreSQL backup and confirm that it can be restored before changing the production database.
-2. Set `ADMIN_EMAIL` to the email address of the existing administrator account. Set `ADMIN_PASSWORD` to a strong value of at least 16 characters; it is required by the seed command but will **not** replace the password of an existing account.
-3. Apply the schema with `npx prisma db push` against the production database. Do not add `--accept-data-loss`; stop and review any destructive-change warning instead of forcing it.
-4. Run `npm run db:seed`. This promotes the configured existing account to the administrator role while preserving its current password. If the account does not exist, the seed creates it using `ADMIN_PASSWORD`.
-5. Verify that the existing administrator can sign in and that existing websites, settings, and chat records remain present before switching application traffic to the new release.
+Before the first migration-enabled Production deployment, take a verified PostgreSQL backup and confirm that it can be restored. This migration is incremental from the existing application schema: it adds `User.role` with the default `user` (preserving existing users), and creates `ChatPresence` and `ApiRateLimit` plus its index. It does not drop or rewrite existing application tables. The production administrator is promoted by the deployment seed without resetting the existing password.
 
-The current schema change adds the administrator role column and the `ChatPresence` and `ApiRateLimit` tables. Apply the database update before deploying application code that expects those schema objects. Do not run the seed against production with a different `ADMIN_EMAIL` unless you intentionally want to create/promote that account.
+Do not use `prisma db push` or `--accept-data-loss` for production schema changes. For every future schema change, create and review a new migration with `prisma migrate dev`, commit the generated SQL, and let Production deployment apply it with `prisma migrate deploy`.
 
 ## Optional services
 
@@ -74,7 +70,7 @@ Contact form email requires:
 - Public clients cannot retrieve the administrator's active visitor session ID.
 - Contact form submissions, chat creation/messages, pending questions and uploads are rate-limited using PostgreSQL.
 - Uploads are restricted to image formats validated by file signatures; SVG and generic binary uploads are rejected.
-- After schema changes, apply the schema to the target database with `npx prisma db push` and regenerate the Prisma client.
+- After schema changes, generate and review a Prisma migration, then apply it with `npx prisma migrate deploy`.
 
 ## Useful commands
 
@@ -83,8 +79,6 @@ npm run dev
 npm run lint
 npx tsc --noEmit
 npm run build
-npm run db:push
 npm run db:seed
 ```
 
-Security hardening and dependency verification are being completed on `security/phase-1`. Do not deploy or merge this branch until the final review and explicit release approval.
