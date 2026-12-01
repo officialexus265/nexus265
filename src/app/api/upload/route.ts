@@ -48,13 +48,18 @@ export async function POST(req: NextRequest) {
       }, { status: 503 });
     }
 
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 4.25 * 1024 * 1024) {
+      return NextResponse.json({ error: "Upload request exceeds the 4 MB file limit" }, { status: 413 });
+    }
+
     const formData = await req.formData();
     const file = formData.get("file");
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
-    if (file.size === 0 || file.size > 8 * 1024 * 1024) {
-      return NextResponse.json({ error: "File must be between 1 byte and 8MB" }, { status: 400 });
+    if (file.size === 0 || file.size > 4 * 1024 * 1024) {
+      return NextResponse.json({ error: "File must be between 1 byte and 4 MB" }, { status: 400 });
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());

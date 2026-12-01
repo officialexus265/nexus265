@@ -161,23 +161,22 @@ export default function AdminSettingsPage() {
       "image/webp",
       "image/x-icon",
       "image/vnd.microsoft.icon",
-      "image/svg+xml",
       "application/octet-stream", // some browsers send this for .ico
     ];
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
-    const allowedExt = ["png", "jpg", "jpeg", "gif", "webp", "ico", "svg"];
+    const allowedExt = ["png", "jpg", "jpeg", "gif", "webp", "ico"];
     const mimeOk = !file.type || allowedMimes.includes(file.type);
     const extOk = allowedExt.includes(ext);
     if (!mimeOk && !extOk) {
-      alert("Please upload PNG, JPG, GIF, WebP, SVG or ICO");
+      alert("Please upload PNG, JPG, GIF, WebP or ICO");
       return;
     }
-    if (field === "favicon" && !["png", "jpg", "jpeg", "ico", "svg", "webp"].includes(ext) && file.type && !allowedMimes.includes(file.type)) {
-      alert("Favicon: use PNG, ICO, SVG or WebP");
+    if (field === "favicon" && !["png", "jpg", "jpeg", "ico", "webp"].includes(ext) && file.type && !allowedMimes.includes(file.type)) {
+      alert("Favicon: use PNG, JPG, ICO or WebP");
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      alert("Image should be under 8MB.");
+    if (file.size > 4 * 1024 * 1024) {
+      alert("Image must be 4MB or smaller.");
       return;
     }
 
@@ -389,7 +388,7 @@ export default function AdminSettingsPage() {
                   Upload favicon
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/x-icon,image/svg+xml,image/webp"
+                    accept="image/png,image/jpeg,image/x-icon,image/webp"
                     className="hidden"
                     onChange={(e) => handleFile(e, "favicon")}
                   />
