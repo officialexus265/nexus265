@@ -14,10 +14,9 @@ export async function GET(req: NextRequest) {
     });
 
     if (publicOnly) {
-      const publicData = websites.map((website) => {
-        const publicWebsite = { ...website };
-        delete publicWebsite.privateNotes;
-        return publicWebsite;
+      const publicData = websites.map(({ privateNotes, ...publicFields }) => {
+        void privateNotes;
+        return publicFields;
       });
       return NextResponse.json(publicData);
     }
@@ -25,10 +24,9 @@ export async function GET(req: NextRequest) {
     // Private notes only if authenticated
     const session = await getAdminSession();
     if (!session) {
-      const publicData = websites.map((website) => {
-        const publicWebsite = { ...website };
-        delete publicWebsite.privateNotes;
-        return publicWebsite;
+      const publicData = websites.map(({ privateNotes, ...publicFields }) => {
+        void privateNotes;
+        return publicFields;
       });
       return NextResponse.json(publicData);
     }
