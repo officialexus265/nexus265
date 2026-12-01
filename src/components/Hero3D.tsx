@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useMemo, useState, Suspense, useEffect } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useRef, useState, Suspense, useEffect } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
 import {
   Text,
   Float,
@@ -16,8 +16,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { ArrowRight, Briefcase, Loader2 } from "lucide-react";
 import { Website } from "@/types";
-import { getPublicWebsites } from "@/data/websites";
 import { useSettings } from "@/lib/settings";
+import { usePublicWebsites } from "@/hooks/usePublicWebsites";
 
 // ----------------------------------------------------------------------
 // Project Card in 3D space
@@ -117,14 +117,12 @@ function ProjectRing({
   useFrame((state, delta) => {
     if (!groupRef.current) return;
 
-    // Auto-rotate only when not dragging
     if (!isDragging) {
       rotationY.current += delta * 0.18;
     }
 
     groupRef.current.rotation.y = rotationY.current;
 
-    // Subtle mouse tilt
     const mx = state.pointer.x * 0.12;
     const my = state.pointer.y * 0.07;
     groupRef.current.rotation.x = THREE.MathUtils.lerp(
@@ -149,7 +147,6 @@ function ProjectRing({
         const x = Math.sin(angle) * radius;
         const z = Math.cos(angle) * radius;
         const y = Math.sin(angle * 2.2) * 0.18;
-
         const rotY = angle + Math.PI;
 
         return (
@@ -263,7 +260,7 @@ function Scene({
 // ----------------------------------------------------------------------
 export function Hero3D() {
   const { settings, ready } = useSettings();
-  const websites = useMemo(() => getPublicWebsites(), []);
+  const { websites, loading: websitesLoading } = usePublicWebsites(10);
   const [selected, setSelected] = useState<Website | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
@@ -271,11 +268,12 @@ export function Hero3D() {
   const siteName = settings.siteName?.replace(/\.$/, "") || "Nexus";
   const tagline = settings.tagline || "where ideas connect.";
 
-  // Small delay so the canvas doesn't flash white
   useEffect(() => {
     const t = setTimeout(() => setCanvasReady(true), 120);
     return () => clearTimeout(t);
   }, []);
+
+  const showLoader = !ready || !canvasReady || websitesLoading;
 
   return (
     <section className="relative w-full h-[85vh] min-h-[640px] overflow-hidden bg-[#05050a]">
@@ -288,7 +286,7 @@ export function Hero3D() {
 
       {/* Loading indicator */}
       <AnimatePresence>
-        {(!ready || !canvasReady) && (
+        {showLoader && (
           <motion.div
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -329,7 +327,6 @@ export function Hero3D() {
 
       {/* Overlay UI */}
       <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between">
-        {/* Top badge */}
         <div className="pt-8 px-4 flex justify-center">
           <div className="pointer-events-auto inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 backdrop-blur-md text-sm text-indigo-200">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -337,7 +334,6 @@ export function Hero3D() {
           </div>
         </div>
 
-        {/* Bottom CTA */}
         <div className="pb-10 px-4 flex flex-col items-center gap-4">
           <p className="text-sm text-slate-400 pointer-events-none">
             Drag to explore · Click any project
