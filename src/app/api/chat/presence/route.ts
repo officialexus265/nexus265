@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 const PRESENCE_ID = "default";
 const PRESENCE_TTL_MS = 45_000;
@@ -40,7 +41,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const limited = await rateLimit(req, "chat-presence-update", 100, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 8 * 1024) return NextResponse.json({ error: "Presence request is too large" }, { status: 413 });
     const body = await req.json();
+    if (body?.online !== undefined && typeof body.online !== "boolean") {
+      return NextResponse.json({ error: "online must be a boolean" }, { status: 400 });
+    }
+    if (body?.busy !== undefined && typeof body.busy !== "boolean") {
+      return NextResponse.json({ error: "busy must be a boolean" }, { status: 400 });
+    }
+    if (body?.activeSessionId !== undefined && body.activeSessionId !== null &&
+        (typeof body.activeSessionId !== "string" || body.activeSessionId.length > 128)) {
+      return NextResponse.json({ error: "Invalid active session ID" }, { status: 400 });
+    }
     const online = body?.online !== false;
     const busy = online && !!body?.busy;
     const activeSessionId =
