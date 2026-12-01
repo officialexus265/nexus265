@@ -24,6 +24,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 8 * 1024) return NextResponse.json({ error: "Pending question request is too large" }, { status: 413 });
     const body = await req.json();
     const question = typeof body.question === "string" ? body.question.trim() : "";
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
