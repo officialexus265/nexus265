@@ -7,9 +7,16 @@ type ReactInternals = {
   [key: string]: unknown;
 };
 
+type DiagnosticCanvasProps = React.PropsWithChildren<{
+  camera?: {
+    position: [number, number, number];
+    fov: number;
+  };
+}>;
+
 export function Hero3DCoreTest() {
   const [CanvasComponent, setCanvasComponent] =
-    useState<React.ComponentType<any> | null>(null);
+    useState<React.ComponentType<DiagnosticCanvasProps> | null>(null);
   const [loadError, setLoadError] = useState("");
 
   const internals = (
@@ -29,7 +36,9 @@ export function Hero3DCoreTest() {
     setLoadError("");
     try {
       const fiber = await import("@react-three/fiber");
-      setCanvasComponent(() => fiber.Canvas);
+      setCanvasComponent(
+        () => fiber.Canvas as unknown as React.ComponentType<DiagnosticCanvasProps>,
+      );
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
     }
