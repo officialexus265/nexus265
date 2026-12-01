@@ -1,11 +1,22 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Hero3D } from "./Hero3D";
-import { Hero3DImmersive } from "./Hero3DImmersive";
 import { Sparkles } from "lucide-react";
 import { useIsMobile } from "@/hooks/useIsMobile";
+
+// React Three Fiber needs browser/runtime React internals. Do not load its
+// renderer during Next.js server prerendering.
+const Hero3D = dynamic(
+  () => import("./Hero3D").then((module) => module.Hero3D),
+  { ssr: false }
+);
+
+const Hero3DImmersive = dynamic(
+  () => import("./Hero3DImmersive").then((module) => module.Hero3DImmersive),
+  { ssr: false }
+);
 
 export function Hero3DExperience() {
   const [mode, setMode] = useState<"ring" | "immersive">("ring");
