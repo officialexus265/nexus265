@@ -39,7 +39,7 @@ Never commit `.env`, `.env.local`, production credentials, or downloaded service
 
 ## Production database rollout
 
-The production schema is managed with checked-in Prisma migrations. Vercel runs `prisma migrate deploy` and the idempotent administrator seed automatically in the `prebuild` lifecycle for Production deployments only; Preview and local builds do not apply production migrations. Ensure the Vercel Production environment has the correct `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` before deploying. The seed promotes the configured existing administrator without changing that account’s password.
+The production schema is managed with checked-in Prisma migrations. Vercel runs `scripts/migrate-production.mjs` automatically in the `prebuild` lifecycle for Production deployments only. The script baselines the pre-existing schema once, runs `prisma migrate deploy`, and then runs the idempotent administrator seed; Preview and local builds do not apply production migrations. Ensure the Vercel Production environment has the correct `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` before deploying. The seed promotes the configured existing administrator without changing that account’s password.
 
 Before the first migration-enabled Production deployment, take a verified PostgreSQL backup and confirm that it can be restored. This migration is incremental from the existing application schema: it adds `User.role` with the default `user` (preserving existing users), and creates `ChatPresence` and `ApiRateLimit` plus its index. It does not drop or rewrite existing application tables. The production administrator is promoted by the deployment seed without resetting the existing password.
 

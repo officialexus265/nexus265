@@ -48,9 +48,7 @@ jobs:
       - name: Create the pre-migration database shape
         run: npx prisma db push --schema=prisma/baseline.prisma
       - name: Apply and verify checked-in migrations
-        run: npx prisma migrate deploy && npx prisma migrate status
-      - name: Verify administrator seed and role promotion
-        run: npm run db:seed
+        run: node scripts/migrate-production.mjs && npx prisma migrate status
       - name: Chatbot matching tests
         run: npm run test:bot-matching
       - name: Visitor session security tests
