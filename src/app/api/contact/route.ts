@@ -17,6 +17,12 @@ export async function POST(req: NextRequest) {
   try {
     const limited = await rateLimit(req, "contact", 5, 600000);
     if (limited) return limited;
+
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 16 * 1024) {
+      return NextResponse.json({ error: "Contact request is too large" }, { status: 413 });
+    }
+
     const body = await req.json();
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim() : "";
@@ -45,7 +51,7 @@ export async function POST(req: NextRequest) {
     const port = Number(process.env.SMTP_PORT || "587");
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const from = process.env.SMTP_FROM || process.env.SMTP_USER || "noreply@nexus265.com";
+    const from = process.env.SMTP_FROM || process.env.MAIL_FROM || user || "noreply@nexus265.com";
 
     if (!host || !user || !pass) {
       console.error("SMTP not configured (SMTP_HOST, SMTP_USER, SMTP_PASS)");
@@ -80,7 +86,9 @@ export async function POST(req: NextRequest) {
       `,
     });
 
-    return NextResponse.json({ ok: true, method: "smtp" });
+    return NextResponse.json({ ok: true, method: "smtp" }, {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     console.error("SMTP error:", error);
     return NextResponse.json({ error: "Failed to send email" }, { status: 500 });
