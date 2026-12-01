@@ -46,6 +46,8 @@ jobs:
         run: npm audit --audit-level=low
       - run: npx prisma generate
       - run: npx prisma db push
+      - name: Verify administrator seed and role promotion
+        run: npm run db:seed
       - name: Chatbot matching tests
         run: npm run test:bot-matching
       - name: Visitor session security tests
