@@ -27,7 +27,11 @@ export function middleware(request: NextRequest) {
     destination.pathname = "/login";
     destination.search = "";
     return NextResponse.rewrite(destination, {
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow",
+      },
     });
   }
 
