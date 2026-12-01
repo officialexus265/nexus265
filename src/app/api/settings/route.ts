@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET() {
   try {
@@ -39,6 +40,10 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const limited = await rateLimit(req, "site-settings-write", 20, 10 * 60 * 1000);
+    if (limited) return limited;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > 128 * 1024) return NextResponse.json({ error: "Settings request is too large" }, { status: 413 });
     const body = await req.json();
 
     const settings = await prisma.siteSettings.upsert({
